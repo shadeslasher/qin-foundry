@@ -128,30 +128,53 @@ const mx = (u) => Math.max(1, Number(u && u.maxMen) || 100);
  *  the extra for destroying a unit and the pull of weakened units are scaled down. */
 const FAIR = { officer: 0.7, kill: 0.5, weak: 0.5 };
 
+/** The AI's scoring weights (2026-11-26): today's values. The self-play tuner (sims only) gives each alliance its own set through
+ *  globalThis.__qinAIW = { player: {...}, enemy: {...} }; in the game nothing sets it, so these are what plays. FAIR is not tuned. */
+export const AI_WEIGHTS = Object.freeze({
+  // outcome of an action: enemy and own losses
+  routed: 0.7, killBonus: 0.2, morale: 0.45, protect: 1.8, doomed: 0.35, hunt: 1.8,
+  // where to stand
+  close: 0.012, huntClose: 0.03, lookahead: 0.05, take: 0.05, takeAnchor: 0.1, seize: 0.3, anchor: 0.1, anchorSit: 0.45, guard: 0.045,
+  ground: 0.035, ring: 1, safe: 1, formation: 1,
+  // danger
+  pressure: 0.5, chaseTurn: 0.25,
+  // how much of the army goes to the objective squares
+  objShare: 0.5,
+  // the plan's parts
+  wOutcome: 1, wPosition: 1, wTraitPos: 1, wThreat: 1, wPressure: 1, wPin: 1, wTeam: 1,
+  posture: Object.freeze({
+    aggressive: Object.freeze({ gain: 1.55, threatMult: 0.6, close: 2, ground: 0.6 }),
+    balanced: Object.freeze({ gain: 1.35, threatMult: 0.75, close: 1, ground: 1 }),
+    defensive: Object.freeze({ gain: 1.15, threatMult: 1, close: 0.35, ground: 1.6 }),
+    stall: Object.freeze({ gain: 1.05, threatMult: 1.3, close: -0.6, ground: 1.6 }),
+  }),
+});
+const aw = (side) => { const o = globalThis.__qinAIW; return (o && (o[E.alliance(side)] || o.all)) || AI_WEIGHTS; };
+
 /** How much a unit is worth to its side. */
 function worth(s, u) { const t = E.typeOf(s, u); const tier = Math.max(1, Number(t?.tier) || Number(t?.unitValue) || 1); return tier * tier * 0.5 + 1; }
 
 /** Score change from `a` to `b` for `side`: enemy losses minus its own, by health share, morale and units lost. */
 function outcomeScore(a, b, side, S, M) {
-  const al = E.alliance(side); let v = 0;
+  const al = E.alliance(side), A = aw(side); let v = 0;
   const gain = S ? S.gain : 1.35;
   for (const u0 of a.units) {
     const u1 = E.unitById(b, u0.id); if (!u1 || u0.status !== 'active') continue;
     // enemy losses count a little more than its own: a side that only trades evenly never attacks
     const mine = E.alliance(u0.side) === al;
     let w = worth(a, u0);
-    if (S && mine && S.protect.has(u0.id)) w *= 1.8; // the opponent needs this one routed: keep it safe
-    if (S && mine && S.doomed && S.doomed.has(u0.id)) w *= 0.35; // lost anyway: spend it
-    if (S && !mine && S.hunt.has(u0.id)) w *= 1.8;   // the opponent needs this one alive (or out): go for it
+    if (S && mine && S.protect.has(u0.id)) w *= A.protect; // the opponent needs this one routed: keep it safe
+    if (S && mine && S.doomed && S.doomed.has(u0.id)) w *= A.doomed; // lost anyway: spend it
+    if (S && !mine && S.hunt.has(u0.id)) w *= A.hunt;   // the opponent needs this one alive (or out): go for it
     if (S && !mine && S.siege && S.siege.defender && u0.carry) w *= 1.4; // ladders and engines at the walls: stop them
     const sign = mine ? -1 : gain;
     const dm = Math.max(0, u0.men - u1.men) / mx(u0);
     const dmo = Math.max(-20, Math.min(60, u0.morale - u1.morale)) / 100;
     // a unit put out of the fight stops hurting the side: finishing one counts extra (more for the bold and the glory-seeking)
-    const lost = u1.status !== 'active' ? 0.7 + (mine ? 0 : (M ? M.kill : 0.2)) : 0;
+    const lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
     if (!mine && M && M.glory > 1 && (u0.officerId || (Number(E.typeOf(a, u0)?.tier) || 0) >= 3)) w *= M.glory; // famous foes
     if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= FAIR.officer; // fair play: no singling out the officers
-    v += sign * w * (dm + 0.45 * dmo + lost);
+    v += sign * w * (dm + A.morale * dmo + lost);
   }
   return v;
 }
@@ -260,7 +283,7 @@ function threatOf(s, u, side, P, areas, S, M) {
     }
     // a shooter that out-ranges us keeps shooting until we reach it: the more turns away it is, the more volleys we take first
     // (2026-11-26: slow units drifted near their own edge, the small gain for closing in lost to noise)
-    if (chaser && harm > 0) { const mv = Math.max(1, E.movementOf(s, u)), turns = Math.ceil(Math.max(0, E.manhattan(e, u) - mv - 1) / mv); harm *= 1 + 0.25 * Math.min(4, turns); }
+    if (chaser && harm > 0) { const mv = Math.max(1, E.movementOf(s, u)), turns = Math.ceil(Math.max(0, E.manhattan(e, u) - mv - 1) / mv); harm *= 1 + aw(side).chaseTurn * Math.min(4, turns); }
     hits.push(harm);
   }
   hits.sort((x, y) => y - x);
@@ -322,16 +345,10 @@ function pressureOf(s, u, P) {
     const cav = t.category === 'cavalry' && t.weapon !== 'ranged';
     best = Math.max(best, worth(s, e) * naiveHit(s, u, e, cav ? 3 : 0) / mx(e));
   }
-  return 0.5 * P.threatW * best;
+  return aw(u.side).pressure * P.threatW * best;
 }
 
-const POSTURE = {
-  //            gain on enemy losses, threat weight, closing on enemies, good ground
-  aggressive: { gain: 1.55, threatMult: 0.6, close: 2, ground: 0.6 },
-  balanced: { gain: 1.35, threatMult: 0.75, close: 1, ground: 1 },
-  defensive: { gain: 1.15, threatMult: 1, close: 0.35, ground: 1.6 },
-  stall: { gain: 1.05, threatMult: 1.3, close: -0.6, ground: 1.6 }, // play for time: stay out of reach
-};
+// posture weights (gain on enemy losses, threat weight, closing on enemies, good ground) live in AI_WEIGHTS.posture
 const tileKey = (c) => c.x + ',' + c.y;
 const ptOf = (k) => { const [x, y] = String(k).split(',').map(Number); return { x, y }; };
 
@@ -351,7 +368,6 @@ function strength(s, u) {
  *     protect: Set, hunt: Set, reinforceRound, why: [text] }
  */
 /** Share of the army sent to the objective squares (the anchors always go). */
-const OBJ_SHARE = 0.5;
 export function strategy(s, side) {
   const o = s.objectives || {}, st = s.objState || {}, al = E.alliance(side);
   const round = Number(s.turn?.round) || 0, done = Number(st.roundsDone) || 0;
@@ -456,7 +472,7 @@ export function strategy(s, side) {
     // each square's share of guards follows its urgency
     const wSum = pts.reduce((t, p) => t + p.w, 0);
     // about half the army goes to the squares; the rest fight where they are (David, 2026-11-17: the AI chased objectives too hard)
-    const caps = pts.map(p => Math.ceil(free.length * OBJ_SHARE * p.w / wSum) + 1), count = new Map(pts.map((p, i) => [i, 1]));
+    const caps = pts.map(p => Math.ceil(free.length * aw(side).objShare * p.w / wSum) + 1), count = new Map(pts.map((p, i) => [i, 1]));
     const rest = free.filter(u => !taken.has(u.id));
     for (let guard = 0; rest.length && guard < 200; guard++) {
       let pick = null;
@@ -503,7 +519,7 @@ export function strategy(s, side) {
   }
   if (doomed.size) why.push(doomed.size + ' unit' + (doomed.size === 1 ? '' : 's') + ' written off: buying time');
   if (team.why) why.push(...team.why);
-  return { posture, ...POSTURE[posture], aggr, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
+  return { posture, ...aw(side).posture[posture], aggr, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
 }
 
 /**
@@ -1065,7 +1081,7 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
   const w = worth(s0, u0), t = E.typeOf(s0, u0), ranged = t.weapon === 'ranged';
   const foes = E.liveUnits(s0).filter(e => E.hostile(e, u0));
   const job = M.ignoreJob ? null : S.jobs.get(u0.id);
-  const al = E.alliance(side), lvl = P.level;
+  const al = E.alliance(side), lvl = P.level, A = aw(side);
   let v = 0;
   if (foes.length) {
     const walls = hasWalls(s0) && !ranged;
@@ -1078,35 +1094,35 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
     if (S.hunt.size && foes.some(e => S.hunt.has(e.id))) close = Math.max(close, 1);
     if (job && job.kind === 'keep') close = near ? Math.max(0.6, close) : 0;
     if (M.shaken && M.recover) close = Math.min(close, 0);
-    v += 0.012 * w * close * (Math.abs(d0 - want) - Math.abs(d1 - want)); // close in (melee) or reach shooting range (ranged)
+    v += A.close * w * close * (Math.abs(d0 - want) - Math.abs(d1 - want)); // close in (melee) or reach shooting range (ranged)
     // hunted units: get at them
     const hunted = foes.filter(e => S.hunt.has(e.id));
-    if (hunted.length) v += 0.03 * w * (nearest(u0, hunted) - nearest(u1, hunted));
+    if (hunted.length) v += A.huntClose * w * (nearest(u0, hunted) - nearest(u1, hunted));
     if (P.lookahead) {
       const reach = E.movementOf(s1, u1) + (ranged ? t.rangeMax || 1 : 1);
       const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? FAIR.officer : 1));
-      if (weak.length) v += 0.05 * FAIR.weak * w * Math.max(...weak);
+      if (weak.length) v += A.lookahead * FAIR.weak * w * Math.max(...weak);
     }
   }
   if (job) {
     const d0 = routeDist(s0, u0, u0, [job.pt]), d1 = routeDist(s0, u0, u1, [job.pt]);
     if (job.kind === 'take') {
-      v += (job.anchor ? 0.1 : 0.05) * w * (d0 - d1);
-      if (d1 === 0) v += 0.3 * w; // ending a turn there seizes it
+      v += (job.anchor ? A.takeAnchor : A.take) * w * (d0 - d1);
+      if (d1 === 0) v += A.seize * w; // ending a turn there seizes it
     } else if (job.anchor) {
-      v += 0.1 * w * (d0 - d1) + (d1 === 0 ? 0.45 * w * (M.anchorish || 1) : 0); // sit on the square
+      v += A.anchor * w * (d0 - d1) + (d1 === 0 ? A.anchorSit * w * (M.anchorish || 1) : 0); // sit on the square
     } else {
       const ring = ranged ? 3 : 2; // guards stand around it (ranged a little further back)
-      v += 0.045 * w * (Math.max(0, d0 - ring) - Math.max(0, d1 - ring)) - (d1 > ring + 2 ? 0.02 * w * (d1 - ring - 2) : 0);
+      v += A.guard * w * (Math.max(0, d0 - ring) - Math.max(0, d1 - ring)) - (d1 > ring + 2 ? 0.02 * w * (d1 - ring - 2) : 0);
     }
   }
   // good ground (lower levels see less of it)
   const gw = [0.3, 0.6, 0.85, 1, 1, 1][lvl] * S.ground * M.ground * (M.shaken ? 1.3 : 1);
-  if (gw) v += 0.035 * w * gw * (groundValue(s0, u0, u1.x, u1.y) - groundValue(s0, u0, u0.x, u0.y));
+  if (gw) v += A.ground * w * gw * (groundValue(s0, u0, u1.x, u1.y) - groundValue(s0, u0, u0.x, u0.y));
   // surrounding: close in the sides of nearby enemies; keep its own sides open (better tacticians see more of it)
   const lw = [0.2, 0.4, 0.7, 1, 1.2, 1.3][lvl];
-  const ringW = lw * M.flank * ({ aggressive: 1.3, balanced: 1, defensive: 0.6, stall: 0.3 })[S.posture];
-  const safeW = lw * ({ aggressive: 0.7, balanced: 1, defensive: 1.3, stall: 1.5 })[S.posture];
+  const ringW = A.ring * lw * M.flank * ({ aggressive: 1.3, balanced: 1, defensive: 0.6, stall: 0.3 })[S.posture];
+  const safeW = A.safe * lw * ({ aggressive: 0.7, balanced: 1, defensive: 1.3, stall: 1.5 })[S.posture];
   for (const e of foes) {
     if (E.manhattan(e, u1) !== 1 && E.manhattan(e, u0) !== 1) continue;
     const e1 = E.unitById(s1, e.id); if (!e1 || e1.status !== 'active' || cantBeRinged(s1, e1)) continue;
@@ -1134,7 +1150,7 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
     }
   }
   // formations (levels 2+): ranged behind the melee line, melee screening the ranged, units keeping together
-  const fw = [0, 0, 0.5, 0.8, 1, 1.2][lvl];
+  const fw = A.formation * [0, 0, 0.5, 0.8, 1, 1.2][lvl];
   if (fw && foes.length) {
     const friends = E.liveUnits(s1).filter(o => o.id !== u0.id && E.alliance(o.side) === al);
     const nearFoe = (p) => Math.min(...foes.map(e => E.manhattan(e, p)));
@@ -1251,8 +1267,10 @@ export function plans(s, unitId, opts = {}) {
   const out = [];
   const consider = (actions, f) => {
     const u1 = E.unitById(f, unitId);
-    const o1 = outcomeScore(base, f, side, S, M), p1 = positionScore(base, f, u0, u1, side, P, S, M) + traitPosition(base, f, u0, u1, P, S), t1 = threatOf(f, u1, side, P, areas, S, M) + pressureOf(f, u1, P) + pinScore(base, f, u0, u1, side, P, S, M);
-    let sc = o1 + p1 + t1 + teamScore(base, f, u0, u1, S, P, actions[actions.length - 1]);
+    const A = aw(side);
+    const o1 = A.wOutcome * outcomeScore(base, f, side, S, M), p1 = A.wPosition * positionScore(base, f, u0, u1, side, P, S, M) + A.wTraitPos * traitPosition(base, f, u0, u1, P, S),
+      t1 = A.wThreat * threatOf(f, u1, side, P, areas, S, M) + A.wPressure * pressureOf(f, u1, P) + A.wPin * pinScore(base, f, u0, u1, side, P, S, M);
+    let sc = o1 + p1 + t1 + A.wTeam * teamScore(base, f, u0, u1, S, P, actions[actions.length - 1]);
     out.push({ actions, score: sc, state: f });
   };
   // reload first if the weapon needs it

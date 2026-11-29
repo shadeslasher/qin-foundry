@@ -1,6 +1,6 @@
 {
   "name": "qin-foundry",
-  "version": "0.212.15",
+  "version": "0.213.0",
   "description": "Qin: The Warring States system for Foundry VTT",
   "directories": {
     "test": "test"

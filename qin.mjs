@@ -65,6 +65,7 @@ import { registerDock } from "./module/dock.mjs";
 import { registerSiegeStock } from "./module/siege-stock.mjs";
 import { registerBudget } from "./module/budget.mjs";
 import { toggleCutsceneMaker, cutsceneMakerOpen, registerCutsceneBackgrounds, cutsceneStepping } from "./module/cutscene.mjs";
+import { registerMusic, registerMusicTracks, setMusic, toggleMusicPanel, musicPanelOpen } from "./module/music.mjs";
 import { toggleSceneSwitcher, sceneSwitcherOpen } from "./module/scene-switcher.mjs";
 registerCombatState();
 registerSkillEffects();
@@ -87,7 +88,7 @@ Hooks.once("init", () => {
   CONFIG.QIN = CFG;
   CONFIG.qinFactions ??= {};
   globalThis.qin = game.qin = { config: CFG, rules: QinRules, openBattle: () => BattlePanel.open(), battleRequest, registerFactions, factionList, openUnitInfo, openOfficerView, importBattleMap: () => importBattleMap(SYSTEM_ID),
-    registerMapRenderer, registerCutsceneBackgrounds, cutsceneStepping, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
+    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
     recovery: { rate: Recovery.recoveryRate, preview: Recovery.recoverDays, update: Recovery.recoveryUpdate, recoverActors: Recovery.recoverActors },
     recorder: { record: Recorder.record }, testBench: { setup: TestBench.setup, reset: TestBench.reset, recordSkill: TestBench.recordSkill } };
 
@@ -253,6 +254,7 @@ Hooks.once("init", () => {
   });
   registerTileTip();
   registerSounds();
+  registerMusic();
   game.keybindings.register(SYSTEM_ID, "nameLabels", {
     name: "Unit names", hint: "Show every unit's name (and its officer) under its stand. Press again to hide them. Holding Alt shows them while it's held.",
     editable: [{ key: "KeyL" }], precedence: CONST.KEYBINDING_PRECEDENCE?.NORMAL,
@@ -368,6 +370,7 @@ function addDockEntries() {
   d.add({ id: "tiletip", section: "battle", order: 40, label: "Tile info", icon: "fa-solid fa-circle-info", key: "qin.tileTip", visible: onCanvas, onClick: () => toggleTileTip(), switch: () => tileTipEnabled() });
   d.add({ id: "danger", section: "battle", order: 50, label: "Danger zone", icon: "fa-solid fa-triangle-exclamation", key: "qin.dangerZone", visible: onCanvas, onClick: () => toggleDangerZone(), switch: () => dangerZoneOn() });
   d.add({ id: "sounds", section: "tools", order: 10, label: "Sounds", icon: "fa-solid fa-volume-high", key: "qin.soundPanel", onClick: () => SoundPanel.toggle(), active: () => !!SoundPanel.instance?.rendered });
+  d.add({ id: "music", section: "tools", gm: true, order: 15, label: "Music", icon: "fa-solid fa-music", key: "qin.musicPanel", onClick: () => toggleMusicPanel(), active: () => musicPanelOpen() });
   d.add({ id: "hotkeys", section: "tools", order: 20, label: "Hotkeys", icon: "fa-solid fa-keyboard", key: "qin.hotkeys", onClick: () => HotkeyGuide.toggle(), active: () => !!HotkeyGuide.instance?.rendered });
   d.add({ id: "newunit", section: "gm", gm: true, order: 10, label: "New unit", icon: NEW_UNIT_TOOL.icon, key: "qin.newUnit", onClick: () => newUnitDialog() });
   d.add({ id: "uniteditor", section: "gm", gm: true, order: 20, label: "Unit editor", icon: UNIT_EDITOR_TOOL.icon, onClick: () => UnitEditorApp.open(), active: () => UnitEditorApp.isOpen });

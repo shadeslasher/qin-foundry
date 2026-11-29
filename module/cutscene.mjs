@@ -12,6 +12,8 @@ import { SYSTEM_ID } from "./config.mjs";
 import { fullArtInfo, halfArtInfo } from "./full-art.mjs";
 import { playMoment } from "./sound.mjs";
 import { userKnows, revealOfficer } from "./officer-codex.mjs";
+import { setMusic, restoreMusic, releaseMusic, musicState, Library as MusicLibrary, trackName, TRACKS } from "./music.mjs";
+import { musicStepLabel, FADES } from "./music-rules.mjs";
 
 const STATE = "cutscene", SAVED = "cutsceneSaved";
 export const MAX_CAST = 5;
@@ -187,6 +189,13 @@ function css() {
   #qin-cs-ctl .bgctl:hover { background: rgba(201,168,92,.2); }
   #qin-cs-ctl .bgctl i { width: 64px; height: 36px; border-radius: 3px; background: center/cover #222; border: 1px solid rgba(201,168,92,.4); }
   #qin-cs-ctl .bgctl i.none { background: repeating-linear-gradient(45deg, #2b2a27 0 6px, #232220 6px 12px); }
+  #qin-cs-ctl .muctl { width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid #7a5a9a; border-radius: 4px; cursor: pointer; background: rgba(122,90,154,.18); }
+  #qin-cs-ctl .muctl:hover { background: rgba(122,90,154,.35); } #qin-cs-ctl .muctl span { font-size: 20px; color: #e6d4f5; line-height: 1; }
+  #qin-cs-ctl .muctl small { font-size: 11px; color: #e6d4f5; max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #qin-cs-build .mubtn { display: flex; gap: 9px; align-items: center; padding: 5px 7px; border: 1px solid #7a5a9a; border-radius: 4px; background: rgba(122,90,154,.15); cursor: pointer; }
+  #qin-cs-build .mubtn:hover { background: rgba(122,90,154,.3); } #qin-cs-build .mubtn b { color: #f1e6fb; font-weight: 600; } #qin-cs-build .mubtn small { display: block; color: #b9b2a0; }
+  #qin-cs-build .mubtn .chg { margin-left: auto; color: #c9b3df; font-size: 12px; } #qin-cs-build .muend { margin-top: 5px; display: flex; gap: 6px; align-items: center; font-size: 12px; color: #b9b2a0; }
+  #qin-cs-build .muend select { flex: 1; }
   #qin-cs-ctl .bgctl small { font-size: 11px; color: #e8d9b0; max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qin-cs-panel input, .qin-cs-panel select { width: 100%; height: 26px; box-sizing: border-box; background: rgba(0,0,0,.45); color: #ece6d6; border: 1px solid rgba(201,168,92,.4); border-radius: 3px; font-size: 13px; }
   .qin-cs-panel .hits { display: none; position: absolute; left: 0; right: 0; z-index: 3; background: #171513; border: 1px solid rgba(201,168,92,.6); border-radius: 3px; max-height: 260px; overflow: auto; text-align: left; }
@@ -410,12 +419,19 @@ window.addEventListener("keydown", (e) => {
 }, true);
 
 /* ------------------------------------------------------------------ GM: running the scene */
-export async function playCutscene(cast, bg = null) {
+export async function playCutscene(cast, bg = null, { music = null, musicEnd = "keep" } = {}) {
   if (!game.user.isGM) return;
   const list = (cast ?? []).slice(0, MAX_CAST).map(c => ({ ...c, key: foundry.utils.randomID(8) }));
-  await setState({ active: true, id: foundry.utils.randomID(8), bg: bg || null, cast: list, lit: [] });
+  // the music before the scene is kept, so the end can fade back to it (David, 2026-11-29: a saved scene's choice)
+  await setState({ active: true, id: foundry.utils.randomID(8), bg: bg || null, cast: list, lit: [], preMusic: musicState(), musicEnd: musicEnd === "restore" ? "restore" : "keep" });
+  if (music) await setMusic(music, { fade: 2, by: "cutscene", mode: "loop" });
 }
-export async function endCutscene() { if (game.user.isGM) await setState({ active: false }); }
+export async function endCutscene() {
+  if (!game.user.isGM) return;
+  const st = state();
+  await setState({ active: false });
+  if (st.musicEnd === "restore") await restoreMusic(st.preMusic ?? null); else await releaseMusic();
+}
 async function patch(fn) { const st = foundry.utils.deepClone(state()); if (!st.active) return; fn(st); await setState(st); }
 // Display toggles one officer on or off (several can be lit); Switch makes him the only one lit (David, 2026-11-11)
 const display = (key) => patch(st => { const l = litOf(st); st.lit = l.includes(key) ? l.filter(k => k !== key) : [...l, key]; });
@@ -454,6 +470,7 @@ export function stepLabel(s) {
     case "sides": return s.on ? "Officers to the sides" : "Officers back to their places";
     case "bg": return `Background: ${s.name || "Empty"}`;
     case "full": return s.on ? "Full screen (no black bars)" : "Black bars back";
+    case "music": return musicStepLabel(s, trackName);
     default: return "?";
   }
 }
@@ -479,13 +496,16 @@ async function applyStep(s) {
     case "sides": return patch(st => { st.sides = !!s.on; });
     case "bg": return patch(st => { st.bg = s.key || null; });
     case "full": return patch(st => { st.full = !!s.on; });
+    // music (David, 2026-11-29): the table's one music channel, the same track the Music pill shows
+    case "music": return setMusic(s.key || null, { fade: s.fade ?? 2, by: "cutscene", mode: "loop" });
   }
 }
 /** The GM's run through a cutscene: its steps, where he is, the scene as it was before each step (for Back). */
 let run = null, busy = false;
 /** True while the GM steps through a cutscene (other modules leave Space and the arrow keys alone then). */
 export const cutsceneStepping = () => !!run && cutsceneActive();
-const snap = () => foundry.utils.deepClone(state());
+// the scene as it was, with the music then playing (Back puts both back)
+const snap = () => ({ ...foundry.utils.deepClone(state()), __music: musicState() });
 /** A live action from the control bar: recorded as the next step while recording, then done. */
 async function live(step) {
   if (run?.rec) { run.steps.splice(run.pos); run.steps.push(step); run.hist.splice(run.pos); run.hist.push(snap()); run.pos = run.steps.length; draft.dirty = true; Builder.refresh(); }
@@ -507,7 +527,9 @@ async function stepBack() {
     const st = foundry.utils.deepClone(run.hist[run.pos]);
     delete st.hurt; if (st.battle) delete st.battle.clash;          // going back doesn't replay a blow or a clash
     if (run.rec) { run.steps.splice(run.pos); run.hist.splice(run.pos); draft.dirty = true; Builder.refresh(); }   // recording: Back also takes the step out
+    const mus = st.__music; delete st.__music;
     st.id = state().id; await setState(st);
+    if (mus && (mus.id ?? null) !== (musicState().id ?? null)) await restoreMusic(mus);
   } finally { busy = false; }
   StepBar.render();
 }
@@ -624,6 +646,7 @@ function renderControls(st) {
          <div class="sidesbtn ${st.sides ? "on" : ""}" data-a="sides" title="Move everyone to the edges, to show what's in the middle of the screen (again: back to their places)"><span><i class="fa-solid fa-arrows-left-right-to-line"></i> Sides</span><small>${st.sides ? "on" : "off"}</small></div>
          <div class="sidesbtn ${st.full ? "on" : ""}" data-a="full" title="Full screen: the black bars slide away and the background fills the screen (again: the bars come back)"><span><i class="fa-solid fa-expand"></i> Full</span><small>${st.full ? "on" : "off"}</small></div>
          ${(() => { const b = BACKGROUNDS.find(x => x.key === st.bg); return `<div class="bgctl" data-a="bg" title="Change the background; it fades over for everyone (${esc(b?.name ?? "Empty")} now)"><i class="${b ? "" : "none"}" style="${b ? `background-image:url('${esc(route(b.thumb ?? b.src))}')` : ""}"></i><small>${esc(b?.name ?? "Background")}</small></div>`; })()}
+         ${(() => { const m = musicState(), t = TRACKS.find(x => x.key === m.key); return TRACKS.length ? `<div class="muctl" data-a="music" title="Change the music; it fades over for everyone (${esc(t ? trackName(t.key) : "no music")} now)"><span>♪</span><small>${esc(t ? (t.en || t.name) : "No music")}</small></div>` : ""; })()}
          <div class="end" data-a="end"><span><i class="fa-solid fa-stop"></i> End scene</span></div>`);
   for (const card of ctl.querySelectorAll(".card")) {
     const c = st.cast.find(x => x.key === card.dataset.k), who = { uuid: c?.uuid, name: c?.name };
@@ -641,6 +664,7 @@ function renderControls(st) {
   on("end", () => endCutscene());
   on("sides", () => live({ t: "sides", on: !st.sides }));
   on("full", () => live({ t: "full", on: !st.full }));
+  on("music", () => MusicLibrary.pick(musicState().key ?? null, (key, fade) => { if ((key || null) === (musicState().key || null)) return; live({ t: "music", key: key || null, name: key ? trackName(key) : "", fade }); }));
   on("bg", () => BgPicker.open(st.bg ?? "", (key) => { if ((key || null) === (state().bg || null)) return; live({ t: "bg", key: key || null, name: BACKGROUNDS.find(b => b.key === key)?.name ?? "Empty" }); }));
   const add = ctl.querySelector(".add"), inp = add?.querySelector("input");
   if (!add) return;
@@ -651,7 +675,7 @@ function renderControls(st) {
 }
 
 /* ------------------------------------------------------------------ GM: the Cutscene Maker panel (top left) */
-const draft = { cast: [], bg: "", sel: "", steps: [], dirty: false };
+const draft = { cast: [], bg: "", music: "", musicEnd: "keep", sel: "", steps: [], dirty: false };
 const Builder = {
   el: null,
   toggle(show) {
@@ -675,6 +699,9 @@ const Builder = {
         <div class="drop">${full ? `The scene is full (${MAX_CAST}).` : "or drag officers here from the compendium"}</div></div>
       <div class="sec"><div class="lb">Background</div>
         ${(() => { const b = BACKGROUNDS.find(x => x.key === draft.bg); return `<div class="bgbtn" title="Choose the background">${b ? `<i style="background-image:url('${esc(route(b.thumb ?? b.src))}')"></i><div><b>${esc(b.name)}</b>${b.group ? `<small>${esc(b.group)}</small>` : ""}</div>` : `<i class="none"></i><div><b>Empty</b><small>the map shows through</small></div>`}<span class="chg">Change…</span></div>`; })()}</div>
+      ${TRACKS.length ? `<div class="sec"><div class="lb">Music at the start</div>
+        <div class="mubtn" title="The track the scene starts with (it fades over for everyone)"><span style="font-size:18px;color:#e6d4f5">♪</span><div><b>${esc(draft.music ? trackName(draft.music) : "Keep what's playing")}</b><small>${draft.music ? "starts with the scene" : "the scene doesn't change the music"}</small></div><span class="chg">Change…</span></div>
+        <div class="muend">When the scene ends <select class="mue"><option value="keep" ${draft.musicEnd !== "restore" ? "selected" : ""}>keep its music playing</option><option value="restore" ${draft.musicEnd === "restore" ? "selected" : ""}>fade back to the music from before</option></select></div></div>` : ""}
       <div class="sec"><div class="lb">Cutscene steps (${draft.steps.length})${draft.dirty ? `<span class="dirty">· not saved</span>` : ""}</div>
         <div class="three"><span class="btn rec ${playing ? "off" : ""}" data-a="record" title="Play the scene from the start; every action you take becomes the next step (replaces the steps)"><i class="fa-solid fa-circle"></i> Record</span><span class="btn" data-a="addstep" title="Add a step at the end">+ Add step</span></div>
         <div class="steps">${draft.steps.map((s, i) => `<div class="row st" data-i="${i}"><span class="n">${i + 1}</span><b title="${esc(stepLabel(s))}">${esc(stepLabel(s))}</b>
@@ -703,7 +730,7 @@ const Builder = {
       }
       draft.steps = []; draft.dirty = true;
       run = { steps: draft.steps, pos: 0, hist: [], rec: true };
-      await playCutscene(draft.cast, draft.bg); this.refresh();
+      await playCutscene(draft.cast, draft.bg, { music: draft.music || null, musicEnd: draft.musicEnd }); this.refresh();
     };
     el.querySelector('[data-a="addstep"]').onclick = () => addStepDialog();
     const sd = el.querySelector(".sdrop");
@@ -716,9 +743,11 @@ const Builder = {
     el.ondragleave = () => el.querySelector(".drop")?.classList.remove("over");
     el.ondrop = async (e) => { e.preventDefault(); e.stopPropagation(); const a = await actorFromDrop(e); if (a) add(a); else el.querySelector(".drop")?.classList.remove("over"); };
     el.querySelector(".bgbtn").onclick = () => BgPicker.open(draft.bg, (key) => { draft.bg = key; this.refresh(); });
+    const mb = el.querySelector(".mubtn"); if (mb) mb.onclick = () => MusicLibrary.pick(draft.music || null, (key) => { draft.music = key || ""; draft.dirty = true; this.refresh(); });
+    const me = el.querySelector(".mue"); if (me) me.onchange = () => { draft.musicEnd = me.value; draft.dirty = true; this.refresh(); };
     el.querySelector(".sv").onchange = async (e) => { draft.sel = e.target.value; const s = saved().find(x => x.id === draft.sel); if (s) await loadSaved(s); this.refresh(); };
     const store = async (id, name) => {
-      const entry = { id, name, bg: draft.bg || null, cast: draft.cast.map(c => ({ uuid: c.uuid, name: c.name })), steps: foundry.utils.deepClone(draft.steps) };
+      const entry = { id, name, bg: draft.bg || null, music: draft.music || null, musicEnd: draft.musicEnd === "restore" ? "restore" : "keep", cast: draft.cast.map(c => ({ uuid: c.uuid, name: c.name })), steps: foundry.utils.deepClone(draft.steps) };
       const l = saved().filter(s => s.id !== id); l.push(entry); l.sort((a, b) => a.name.localeCompare(b.name));
       await game.settings.set(SYSTEM_ID, SAVED, l); draft.sel = id; draft.dirty = false; this.refresh(); ui.notifications.info(`Saved the scene "${name}".`);
     };
@@ -731,7 +760,7 @@ const Builder = {
     el.querySelector('[data-a="delete"]').onclick = async () => { await game.settings.set(SYSTEM_ID, SAVED, saved().filter(s => s.id !== draft.sel)); draft.sel = ""; this.refresh(); };
     el.querySelector('[data-a="play"]').onclick = async () => {
       run = draft.steps.length ? { steps: draft.steps, pos: 0, hist: [], rec: false } : null;
-      await playCutscene(draft.cast, draft.bg); StepBar.render();
+      await playCutscene(draft.cast, draft.bg, { music: draft.music || null, musicEnd: draft.musicEnd }); StepBar.render();
     };
     // drag the panel by its title
     const hd = el.querySelector(".hd");
@@ -792,24 +821,26 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && BgPicker
 async function loadSaved(s) {
   const cast = [];
   for (const c of s.cast ?? []) { const a = await fromUuid(c.uuid).catch(() => null); if (a) cast.push(castEntry(a)); else ui.notifications.warn(`${c.name} is no longer in the world or the compendium; left out.`); }
-  draft.cast = cast; draft.bg = s.bg ?? ""; draft.steps = foundry.utils.deepClone(s.steps ?? []); draft.dirty = false;
+  draft.cast = cast; draft.bg = s.bg ?? ""; draft.music = s.music ?? ""; draft.musicEnd = s.musicEnd ?? "keep"; draft.steps = foundry.utils.deepClone(s.steps ?? []); draft.dirty = false;
 }
 /** Add step by hand: an action and one of the officers the cutscene knows (the opening cast and anyone who enters).
  *  New officers come in by dragging them onto the steps, a battle by recording it. */
 async function addStepDialog() {
   const known = new Map(); for (const c of draft.cast) known.set(c.uuid, c.name); for (const s of draft.steps) if (s.t === "enter") known.set(s.uuid, s.name);
-  const acts = [["display", "Display"], ["switch", "Switch to"], ["injure", "Injure"], ["leave", "Leaves"], ["reveal", "Reveal name"], ["clash", "Clash (in a battle)"], ["battleEnd", "End battle"], ["sidesOn", "Officers to the sides"], ["sidesOff", "Officers back to their places"], ["bg", "Change background"], ["fullOn", "Full screen (no black bars)"], ["fullOff", "Black bars back"]];
+  const acts = [["display", "Display"], ["switch", "Switch to"], ["injure", "Injure"], ["leave", "Leaves"], ["reveal", "Reveal name"], ["clash", "Clash (in a battle)"], ["battleEnd", "End battle"], ["sidesOn", "Officers to the sides"], ["sidesOff", "Officers back to their places"], ["bg", "Change background"], ["fullOn", "Full screen (no black bars)"], ["fullOff", "Black bars back"], ...(TRACKS.length ? [["music", "Change music"]] : [])];
   let got = null;
   try {
     got = await foundry.applications.api.DialogV2.prompt({ window: { title: "Add step" },
       content: `<div class="form-group"><label>Action</label><select name="t">${acts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
         <div class="form-group"><label>Officer</label><select name="u">${[...known].map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join("")}</select></div>
         <div class="form-group"><label>Background</label><select name="b"><option value="">Empty</option>${BACKGROUNDS.map(b => `<option value="${esc(b.key)}">${esc(b.group ? `${b.group}: ${b.name}` : b.name)}</option>`).join("")}</select></div>
-        <p class="hint">Background is only for Change background. Clash, End battle, Sides and Full screen need no officer. To add an officer entering, drag him onto the steps; record a battle.</p>`,
-      ok: { label: "Add", callback: (ev, btn) => ({ t: btn.form.elements.t.value, u: btn.form.elements.u.value, b: btn.form.elements.b.value }) }, rejectClose: false });
+        ${TRACKS.length ? `<div class="form-group"><label>Music</label><select name="m"><option value="">Stop (no music)</option>${TRACKS.map(t => `<option value="${esc(t.key)}">${esc(`${t.group}: ${t.en ? `${t.name} · ${t.en}` : t.name}`)}</option>`).join("")}</select></div>
+        <div class="form-group"><label>Music fade</label><select name="f">${FADES.map(f => `<option value="${f}" ${f === 2 ? "selected" : ""}>${f ? `${f} s` : "none"}</option>`).join("")}</select></div>` : ""}
+        <p class="hint">Music and Music fade are only for Change music. Background is only for Change background. Clash, End battle, Sides and Full screen need no officer. To add an officer entering, drag him onto the steps; record a battle.</p>`,
+      ok: { label: "Add", callback: (ev, btn) => ({ t: btn.form.elements.t.value, u: btn.form.elements.u.value, b: btn.form.elements.b.value, m: btn.form.elements.m?.value ?? "", f: Number(btn.form.elements.f?.value ?? 2) }) }, rejectClose: false });
   } catch { got = null; }
   if (!got) return;
-  const step = got.t === "fullOn" || got.t === "fullOff" ? { t: "full", on: got.t === "fullOn" } : got.t === "bg" ? { t: "bg", key: got.b || null, name: BACKGROUNDS.find(b => b.key === got.b)?.name ?? "Empty" } : got.t === "sidesOn" || got.t === "sidesOff" ? { t: "sides", on: got.t === "sidesOn" } : ["clash", "battleEnd"].includes(got.t) ? { t: got.t } : got.u ? { t: got.t, uuid: got.u, name: known.get(got.u) } : null;
+  const step = got.t === "music" ? { t: "music", key: got.m || null, name: got.m ? trackName(got.m) : "", fade: got.f } : got.t === "fullOn" || got.t === "fullOff" ? { t: "full", on: got.t === "fullOn" } : got.t === "bg" ? { t: "bg", key: got.b || null, name: BACKGROUNDS.find(b => b.key === got.b)?.name ?? "Empty" } : got.t === "sidesOn" || got.t === "sidesOff" ? { t: "sides", on: got.t === "sidesOn" } : ["clash", "battleEnd"].includes(got.t) ? { t: got.t } : got.u ? { t: got.t, uuid: got.u, name: known.get(got.u) } : null;
   if (!step) return ui.notifications.warn("Add an officer to the scene first.");
   draft.steps.push(step); draft.dirty = true; Builder.refresh();
 }
@@ -836,6 +867,8 @@ Hooks.once("init", () => {
   });
 });
 Hooks.once("ready", () => { render(); });
+// the control bar's music button follows the music, whoever changed it
+Hooks.on("qinMusicChanged", () => { const st = state(); if (st.active && game.user.isGM && ctl) renderControls(st); });
 
 /* ------------------------------------------------------------------ roll cards on screen during a cutscene (David, 2026-11-17) */
 // A chat message with dice made while a cutscene plays is shown on the cutscene too (to whoever may see it), for 10 s;
