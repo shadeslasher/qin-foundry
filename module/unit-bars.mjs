@@ -282,10 +282,10 @@ export function unitStatus(token) {
   if (ex) { rolls += ex.rolls; attack += ex.attack; skDef = ex.defense; skRanged = ex.rangedDefense; }
   if (token.qinAttackBonus !== undefined && token.qinAttackBonus !== null) attack = token.qinAttackBonus;
   const both = -(Number(fx.poison) || 0); // melee & ranged defense (Poison lowers both)
-  const supp = !!fx.suppressed; // Suppressing Fire: Attack -1, melee defense -1, Hold and Brace lost
-  if (supp) attack -= 1;
-  const defense = (round.holding && !supp ? 1 + tierVal(tr.brace, [1, 2, 3]) : 0) - (supp ? 1 : 0) + both; // Shielded gives ranged defense only (2026-10-30)
-  const rangedDefense = both // Shielded no longer adds ranged defense: it cuts ranged casualties (2026-11-26)
+  const supp = !!fx.suppressed; // Suppressing Fire: Attack -2, melee and ranged defense -2, Hold and Brace lost
+  if (supp) attack -= 2;
+  const defense = (round.holding && !supp ? 1 + tierVal(tr.brace, [1, 2, 3]) : 0) - (supp ? 2 : 0) + both; // Shielded gives ranged defense only (2026-10-30)
+  const rangedDefense = both - (supp ? 2 : 0) // Shielded no longer adds ranged defense: it cuts ranged casualties (2026-11-26)
     + (fx.stillLast && tr["shield battery"] ? 2 : 0);
   let range = s.range > 1 && fx.stillLast ? tierVal(tr["range up"], [1, 2]) : 0;
   // the square it stands on (battle maps): command, defense, range

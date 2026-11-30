@@ -59,21 +59,21 @@ test('Ambusher: attacking from hiding gives Attack +4 instead of +2', () => {
   assert.strictEqual(part(rollOf(s, A, 'attacker', D), /hiding/), 0, 'not hidden: nothing');
 });
 
-test('Suppressing Fire: a hit gives the target Attack -1 until the end of its next turn', () => {
+test('Suppressing Fire: a hit gives the target Attack -2 until the end of its next turn (was -1 until 2026-11-30)', () => {
   const { s, A, D } = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d'), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
   assert.ok(D.fx.suppressed);
-  assert.strictEqual(part(rollOf(s, D, 'attacker', A), /^Suppressed/), -1);
+  assert.strictEqual(part(rollOf(s, D, 'attacker', A), /^Suppressed/), -2);
   // a miss doesn't suppress
   const m = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d'), [0, 0, 9, 0], traits({ 'suppressing fire': 1 }));
   assert.ok(!m.D.fx.suppressed);
 });
 
-test('Suppressing Fire (2026-10-29): melee defense -1, movement -2 (min 1), Hold/Brace/Anti-Cavalry/Charge Reflection lost; result flags the animation', () => {
+test('Suppressing Fire (2026-10-29; -2 since 2026-11-30): melee and ranged defense -2, movement -2 (min 1), Hold/Brace/Anti-Cavalry/Charge Reflection lost; result flags the animation', () => {
   const { s, A, D, r } = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d', { move: 4 }), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
   assert.ok(r.suppressed, 'the attack result says it landed (UI plays the Suppressed animation)');
   assert.strictEqual(R.movementOf(s, D), 2, 'movement 4 - 2');
-  assert.strictEqual(part(rollOf(s, D, 'defender', A), /^Suppressed: melee defense/), -1);
-  assert.strictEqual(part(rollOf(s, D, 'defender', A, { ranged: true }), /^Suppressed/), 0, 'ranged defense unchanged');
+  assert.strictEqual(part(rollOf(s, D, 'defender', A), /^Suppressed: melee defense/), -2);
+  assert.strictEqual(part(rollOf(s, D, 'defender', A, { ranged: true }), /^Suppressed: ranged defense/), -2, 'ranged defense too');
   D.round.holding = true; D.traitTiers = { brace: 1, 'anti-cavalry': 2, 'charge reflection': 1 };
   const cav = unitType('c', { category: 'cavalry' }); s.library.unitTypes.push(cav); A.typeId = 'c';
   const dr = rollOf(s, D, 'defender', A);
@@ -135,6 +135,20 @@ test('Repeating: two shots, each doing half its final casualties (rounded up); t
   // skipping: no second shot
   ({ s, A, D } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 })));
   must(R.act(s, P1, { type: 'secondAttack', unitId: A.id }));
+  assert.strictEqual(D.men, 100 - 7);
+});
+
+test('Repeating+: three shots at half casualties; skipping one ends the volley (David, 2026-11-30)', () => {
+  let { s, A, D } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 2 }));
+  assert.strictEqual(D.men, 100 - 7);
+  dice([9, 0, 0, 0]); must(R.act(s, P1, { type: 'secondAttack', unitId: A.id, targetId: D.id }));
+  assert.strictEqual(s.turn.activation.step, 'second', 'a third shot is offered');
+  dice([9, 0, 0, 0]); must(R.act(s, P1, { type: 'secondAttack', unitId: A.id, targetId: D.id }));
+  assert.strictEqual(D.men, 100 - 21, 'three shots of 7');
+  assert.ok(!s.turn.activation || s.turn.activation.step !== 'second', 'no fourth');
+  ({ s, A, D } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 2 })));
+  must(R.act(s, P1, { type: 'secondAttack', unitId: A.id }));
+  assert.ok(!s.turn.activation || s.turn.activation.step !== 'second', 'skipped: the volley ends');
   assert.strictEqual(D.men, 100 - 7);
 });
 

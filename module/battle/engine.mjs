@@ -497,6 +497,9 @@ function moraleState(m) {
 function trait(u, base) { if (u && u._catShot) return 0; /* a catapult shot: the crew's traits don't count (David, 2026-11-20) */ const t = u && u.traitTiers; const v = (t && t[base]) || 0; return u && u.fx ? SK.traitTier(u, base, v) : v; } // battlefield skills may grant, raise or take traits
 /** Suppressing Fire (David, 2026-10-29): movement -2 (min 1); a suppressed unit loses Hold, Brace, Anti-Cavalry and Charge Reflection until it wears off. */
 const suppressed = (u) => !!(u && u.fx && u.fx.suppressed);
+/** Suppressing Fire's roll penalties: Attack −2, melee and ranged defense −2 (David, 2026-11-30; was Attack −1, melee defense −1).
+ *  Sims can still set globalThis.__qinSuppressRule = 'old'. */
+const suppressRule = () => globalThis.__qinSuppressRule || 'new';
 /** Hybrid, or Throwing Axes (Hybrid without the melee Attack -2: David, 2026-10-29): a ranged unit that also fights adjacent enemies in melee. */
 /** A Hybrid's melee roll modifiers (attack: its own melee attacks; defense: when it is attacked in melee). Sims may override with globalThis.__qinHybridMelee. */
 const HYBRID_MELEE = { attack: -2, defense: 0 };
@@ -1130,7 +1133,7 @@ function buildRoll(s, unit, role, ctx) {
     if (ctx.rear) parts.push(['Rear attack', 2]);
     if (ctx.ambush) parts.push(trait(unit, 'ambusher') ? ['Attacking from hiding (Ambusher)', 4] : ['Attacking from hiding', 2]);
     if (trait(unit, 'shock troop') && !fx(unit).attackedOnce) parts.push(['Shock Troop (first attack of the battle)', tierVal(trait(unit, 'shock troop'), [2, 4, 6, 8])]);
-    if (fx(unit).suppressed) parts.push(['Suppressed (Suppressing Fire)', -1]);
+    if (fx(unit).suppressed) parts.push(['Suppressed (Suppressing Fire)', suppressRule() === 'new' ? -2 : -1]);
     for (const tc of tacticsOn(s, unit, ['attack', 'flanking', 'ambush'])) parts.push(['Tactic: ' + tacticDef(tc.key).name, 2]);
     // Cavalry Charge: only an attack that is a cavalry charge gains it
     if (ctx.charge) for (const tc of tacticsOn(s, unit, ['cavalryCharge'])) parts.push(['Tactic: ' + tacticDef(tc.key).name + ' (charging)', 4]);
@@ -1141,7 +1144,8 @@ function buildRoll(s, unit, role, ctx) {
     // Defense bonuses: everything that makes a unit harder to hit is added to the defender's roll
     if (!ctx.ranged && holdingNow(unit)) parts.push(['Holding: melee defense', 1]); // +1 (David, 2026-10-30; was +2). Hold doesn't help against ranged attacks
     if (!ctx.ranged && holdingNow(unit) && trait(unit, 'brace')) parts.push(['Brace' + '+'.repeat(Math.min(2, trait(unit, 'brace') - 1)) + ': melee defense', tierVal(trait(unit, 'brace'), [1, 2, 3])]); // Brace +1, Brace+ +2, Brace++ +3 (David, 2026-10-30)
-    if (!ctx.ranged && suppressed(unit)) parts.push(['Suppressed: melee defense (Hold, Brace, Anti-Cavalry and Charge Reflection lost)', -1]);
+    if (!ctx.ranged && suppressed(unit)) parts.push(['Suppressed: melee defense (Hold, Brace, Anti-Cavalry and Charge Reflection lost)', suppressRule() === 'new' ? -2 : -1]);
+    if (ctx.ranged && suppressed(unit) && suppressRule() === 'new') parts.push(['Suppressed: ranged defense', -2]);
     // Hold the Line (trait): an adjacent allied unit that is holding gives infantry Melee defense +1/+2 (the best one counts)
     if (!ctx.ranged && t.category === 'infantry') {
       const htl = Math.max(0, ...liveUnits(s).filter(o => o !== unit && friendly(o, unit) && manhattan(o, unit) === 1 && holdingNow(o))
@@ -1514,7 +1518,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
     const pz = trait(attacker, 'poison'), sd = trait(attacker, 'sunder');
     if (pz) fx(defender).poison = Math.max(fx(defender).poison || 0, tierVal(pz, [1, 2]));   // doesn't stack; Poison+ replaces Poison
     if (sd) fx(defender).sunder = Math.max(fx(defender).sunder || 0, tierVal(sd, [2, 4, 6]));   // doesn't stack; Sunder+ / Sunder++ (-6, David 2026-10-29) replace Sunder
-    // Suppressing Fire (ranged): Attack -1, melee defense -1, movement -2 (min 1), no Hold/Brace/Anti-Cavalry/Charge Reflection until the end of its next turn
+    // Suppressing Fire (ranged): Attack -2, melee and ranged defense -2, movement -2 (min 1), no Hold/Brace/Anti-Cavalry/Charge Reflection until the end of its next turn
     if (ranged && trait(attacker, 'suppressing fire')) { fx(defender).suppressed = true; suppressedNow = true; }
   }
   fx(attacker).attackedOnce = true;                                                        // Shock Troop: only the first attack of the battle
@@ -2741,7 +2745,7 @@ const ACTIONS = {
     settle(s);
     if (!alive(d)) { log(s, d.name + ' gave up before the attack landed.'); if (alive(u)) finishActivation(s, u); return; }
     ac.lastTargetId = d.id; // Hit and Fade rides away from this unit
-    const rep = !!trait(u, 'repeating'); if (rep) ac.repeatPending = true;
+    const rep = !!trait(u, 'repeating'); if (rep) ac.repeatLeft = trait(u, 'repeating') >= 2 ? 2 : 1; // Repeating: 1 more shot, Repeating+: 2 more
     const res = resolveAttack(s, u, d, { movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, d, s, u), ambush: !!u.hidden && !SK.flag(s, d, 'cantBeAmbushed'), ...(rep ? { repeatShot: 1 } : {}) });
     if (!alive(u)) return;
     if (SK.pendingChoice(s)) { ac.skillResume = true; return; } // a battlefield skill's follow-up waits for a choice; the turn ends after it
@@ -2767,14 +2771,15 @@ const ACTIONS = {
       if (target && alive(target)) {
         const res = resolveAttack(s, u, target, kind === 'phoenix'
           ? { phoenixWon: !!ac.second.won, movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, target, s, u) }
-          : kind === 'repeat' ? { repeatShot: 2, noTactics: true, movedThisActivation: ac.movedThisActivation, tilesMoved: 0 }
+          : kind === 'repeat' ? { repeatShot: 2, noTactics: true, movedThisActivation: ac.movedThisActivation, tilesMoved: 0 } // each later shot: half casualties, no tactics
           : { second: true, movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, target, s, u) });
         won = res.winner === 'attacker'; melee = !res.ranged;
       }
     }
     delete ac.second;
     if (kind === 'dual') ac.dualDone = true;
-    if (alive(u) && kind === 'dual' && offerSecond(s, u, ac, target, won, melee)) return;
+    if (kind === 'repeat' && !a.targetId) ac.repeatLeft = 0; // skipping a shot ends the volley
+    if (alive(u) && (kind === 'dual' || kind === 'repeat') && offerSecond(s, u, ac, target, won, melee)) return;
     if (alive(u)) endAfterAttack(s, u, ac);
   },
   reposition(s, actor, a) { // Wedge follow-up: pick one of the offered tiles, or stay (no x/y)
@@ -3079,10 +3084,11 @@ function endAfterAttack(s, u, ac) {
 /** After an attack: Dual Weapons (once), then Fury of a Phoenix (once a round). Sets up the 'second' step. */
 function offerSecond(s, u, ac, first, won, melee) {
   if (!alive(u)) return false;
-  if (ac.repeatPending) { // Repeating: the second shot, at any enemy in range (the first target again included)
-    ac.repeatPending = false;
+  if (ac.repeatLeft > 0) { // Repeating: another shot, at any enemy in range (the last target again included)
+    ac.repeatLeft--;
     const targets = attackTargets(s, u).map(o => o.id);
-    if (targets.length) { ac.step = 'second'; ac.second = { targets, kind: 'repeat', first: first && first.id }; log(s, u.name + ' may shoot again (Repeating).'); return true; }
+    if (targets.length) { ac.step = 'second'; ac.second = { targets, kind: 'repeat', first: first && first.id }; log(s, u.name + ' may shoot again (' + (trait(u, 'repeating') >= 2 ? 'Repeating+' : 'Repeating') + ').'); return true; }
+    ac.repeatLeft = 0;
   }
   if (trait(u, 'dual weapons') && !ac.dualDone) {
     const targets = secondTargets(s, u, first);

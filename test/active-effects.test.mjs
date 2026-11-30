@@ -35,7 +35,7 @@ test('trait effects: Sunder+, Poison, Suppressing Fire show as debuffs', () => {
   const { s, u } = setup([{ side: 'player', x: 1, y: 1 }]);
   Object.assign(u(0).fx ||= {}, { sunder: 4, poison: 1, suppressed: true });
   const fx = SK.effectsOf(s, u(0));
-  assert.deepStrictEqual(fx.map(f => [f.name, f.text.split(',')[0], f.kind]), [['Sundered', 'Armor −4', 'debuff'], ['Poisoned', 'Melee and ranged defense −1', 'debuff'], ['Suppressed', 'Attack −1', 'debuff']]);
+  assert.deepStrictEqual(fx.map(f => [f.name, f.text.split(',')[0], f.kind]), [['Sundered', 'Armor −4', 'debuff'], ['Poisoned', 'Melee and ranged defense −1', 'debuff'], ['Suppressed', 'Attack −2', 'debuff']]);
   assert.strictEqual(fx[0].from, 'Sunder+');
 });
 
