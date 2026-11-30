@@ -356,3 +356,51 @@ export class MapEditorApp extends Base {
     return super.close?.(options);
   }
 }
+
+/**
+ * Fog of war (David, 2026-11-30): which square each bit of the map picture belongs to, so the fog over a square also
+ * covers its trees and rocks where they spill onto the next square. The map is drawn twice at `sub` pixels a square,
+ * as it is and with its forest and mountains cleared; the pixels that differ near such a square belong to it.
+ * Returns { cols, rows, sub, owner: Int32Array (square index per pixel) } or null without the map generator.
+ */
+const ownerMemo = new Map();
+export async function fogOwners(scene, sub = 16) {
+  const flag = mapFlag(scene);
+  if (!renderer || !flag?.layoutCode) return null;
+  const shown = battleEdits(scene), key = flag.layoutCode + "|" + JSON.stringify(shown) + "|" + sub;
+  const memo = ownerMemo.get(scene.id); if (memo?.key === key) return memo.value;
+  const tiles = tilesOf(scene), cols = flag.cols, rows = flag.rows;
+  const burnt = new Map(shown.filter(e => e.terrain).map(e => [e.x + "," + e.y, e.terrain]));
+  const cover = new Uint8Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const t = burnt.get(x + "," + y) ?? tiles?.[x + "," + y]?.terrain;
+    if (t === "forest" || t === "mountain") cover[y * cols + x] = 1;
+  }
+  const W = cols * sub, H = rows * sub, owner = new Int32Array(W * H);
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) owner[py * W + px] = ((py / sub) | 0) * cols + ((px / sub) | 0);
+  if (cover.some(Boolean)) {
+    const look = { blend: flag.blend ?? 50, vignette: flag.vignette ?? true, image: true, type: "image/png" };
+    const cleared = [];
+    for (let k = 0; k < cover.length; k++) if (cover[k]) cleared.push({ x: k % cols, y: (k / cols) | 0, terrain: "plains" });
+    const [a, b] = await Promise.all([work({ code: flag.layoutCode, edits: shown, px: sub, ...look }), work({ code: flag.layoutCode, edits: [...shown, ...cleared], px: sub, ...look })]);
+    const pix = async (blob) => { const bm = await createImageBitmap(blob), c = new OffscreenCanvas(W, H), g = c.getContext("2d"); g.drawImage(bm, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };
+    const [A, B] = await Promise.all([pix(a.blob), pix(b.blob)]);
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+      const i = py * W + px, j = i * 4;
+      if (Math.abs(A[j] - B[j]) + Math.abs(A[j + 1] - B[j + 1]) + Math.abs(A[j + 2] - B[j + 2]) <= 24) continue;
+      const sx = (px / sub) | 0, sy = (py / sub) | 0;
+      if (cover[sy * cols + sx]) continue; // already its own square's
+      // the nearest forest or mountain square around it, if it reaches this far
+      let best = -1, bd = Infinity;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = sx + dx, ny = sy + dy; if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !cover[ny * cols + nx]) continue;
+        const ex = Math.max(nx * sub - px, 0, px - (nx + 1) * sub + 1), ey = Math.max(ny * sub - py, 0, py - (ny + 1) * sub + 1), d = ex * ex + ey * ey;
+        if (d < bd) { bd = d; best = ny * cols + nx; }
+      }
+      if (best >= 0) owner[i] = best;
+    }
+  }
+  const value = { cols, rows, sub, owner };
+  ownerMemo.set(scene.id, { key, value });
+  return value;
+}

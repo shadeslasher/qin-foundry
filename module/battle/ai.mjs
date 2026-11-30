@@ -120,6 +120,21 @@ function knownState(s, side) {
   return v;
 }
 
+/** Fog: squares worth searching when nobody is in sight: the unseen squares nearest this side's units (a few, spread out). */
+function unseenTargets(s, side) {
+  const al = E.alliance(side), seen = E.fogSquares(s, al), mine = E.liveUnits(s).filter(u => E.alliance(u.side) === al && Number.isFinite(u.x));
+  if (!mine.length || !s.map || !(s.map.cols > 0)) return [];
+  const out = [];
+  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (!seen.has(x + ',' + y) && !['mountain', 'city'].includes(s.map.tiles?.[x + ',' + y]?.terrain)) out.push({ x, y, d: nearest({ x, y }, mine) });
+  out.sort((a, b) => a.d - b.d);
+  const pick = [];
+  for (const p of out) { if (pick.length >= 6) break; if (pick.every(q => E.manhattan(q, p) >= 3)) pick.push({ x: p.x, y: p.y }); }
+  return pick;
+}
+
+/** Fog of war (David, 2026-11-30): the state this side knows, when the scene has fog; the whole state otherwise. */
+function seenBy(s, side) { return E.fogOn && E.fogOn(s) ? knownState(s, side) : s; }
+
 /** Full health (engine units made without a sheet have none recorded: 100). */
 const mx = (u) => Math.max(1, Number(u && u.maxMen) || 100);
 
@@ -369,7 +384,8 @@ function strength(s, u) {
  *     protect: Set, hunt: Set, reinforceRound, why: [text] }
  */
 /** Share of the army sent to the objective squares (the anchors always go). */
-export function strategy(s, side) {
+export function strategy(s0, side) {
+  const s = seenBy(s0, side); // fog: plans only from what this side can see (and remembers)
   const o = s.objectives || {}, st = s.objState || {}, al = E.alliance(side);
   const round = Number(s.turn?.round) || 0, done = Number(st.roundsDone) || 0;
   const keep = new Map(), take = new Map(), protect = new Set(), hunt = new Set(), why = [];
@@ -496,8 +512,8 @@ export function strategy(s, side) {
   const lvlS = sideLevel(s, side);
   // memory of hidden units (David, 2026-11-11): where enemies that went out of sight were last seen; better tacticians
   // remember longer (Art of War 0-1 forget at once, 2 for a round, 3 for two, 4-5 for three)
-  const ghosts = [];
-  const memory = [0, 0, 1, 2, 3, 3][lvlS];
+  const ghosts = [], search = [];
+  const memory = (E.fogOn && E.fogOn(s) ? [2, 2, 2, 3, 4, 4] : [0, 0, 1, 2, 3, 3])[lvlS]; // fog: everyone remembers a while
   if (memory && s.aiSeen && s.aiSeen[al]) {
     const inSight = new Set(foes.filter(e => E.visibleTo(s, e, al)).map(e => e.id));
     for (const [id, g] of Object.entries(s.aiSeen[al])) {
@@ -509,6 +525,8 @@ export function strategy(s, side) {
     }
     if (ghosts.length) why.push('remembers ' + ghosts.length + ' unit' + (ghosts.length === 1 ? '' : 's') + ' gone out of sight');
   }
+  // fog: with nobody in sight, the side searches: it heads for where enemies were last seen, else for what it can't see
+  if (E.fogOn && E.fogOn(s) && !foes.some(e => E.visibleTo(s, e, al)) && !ghosts.length) search.push(...unseenTargets(s, side));
   // units that will be routed whatever they do (Art of War 3+, David, 2026-11-11): what is about to hit them is more than
   // they have left. Their own loss counts less, and they're spent buying time: tying up enemies and screening the others
   const doomed = new Set();
@@ -520,7 +538,7 @@ export function strategy(s, side) {
   }
   if (doomed.size) why.push(doomed.size + ' unit' + (doomed.size === 1 ? '' : 's') + ' written off: buying time');
   if (team.why) why.push(...team.why);
-  return { posture, ...aw(side).posture[posture], aggr, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
+  return { posture, ...aw(side).posture[posture], aggr, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, search, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
 }
 
 /**
@@ -1116,6 +1134,17 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
       if (weak.length) v += A.lookahead * FAIR.weak * w * Math.max(...weak);
     }
   }
+  // fog: nobody in sight; close in on where enemies were last seen (or search what it can't see), as it would on them
+  if (!foes.length && E.fogOn && E.fogOn(s0)) {
+    const pts = S.ghosts && S.ghosts.length ? S.ghosts : (S.search || []);
+    if (pts.length) {
+      let close = S.close * M.close;
+      if (job && job.kind === 'keep') close = 0;
+      if (M.shaken && M.recover) close = Math.min(close, 0);
+      const k = S.ghosts && S.ghosts.length ? 0.7 : 0.35;
+      v += A.close * w * close * k * (nearest(u0, pts) - nearest(u1, pts));
+    }
+  }
   if (job) {
     const d0 = routeDist(s0, u0, u0, [job.pt]), d1 = routeDist(s0, u0, u1, [job.pt]);
     if (job.kind === 'take') {
@@ -1674,14 +1703,14 @@ export function decision(s, unitId, opts = {}) {
   if (p.kind === 'final' || !P.delay) return { type: 'decide', unitId, choice: 'act' };
   // a combined attack: going after his partners is weighed against what he can do now and the risk of waiting
   // (enemies acting first); it's never an order (David, 2026-11-11)
-  const S0 = strategy(s, side);
+  const S0 = strategy(s, side), sk = seenBy(s, side);
   if (waitingFor(s, S0, unitId)) {
     const now = bestScore(s, unitId, { ...opts, level: P.level });
-    const foesFirst = E.liveUnits(s).filter(e => E.hostile(e, u) && !e.round.activated && E.manhattan(e, u) <= E.movementOf(s, e) + 2).length;
+    const foesFirst = E.liveUnits(sk).filter(e => E.hostile(e, u) && !e.round.activated && E.manhattan(e, u) <= E.movementOf(s, e) + 2).length;
     const later = 0.7 * waitGain(s, S0, unitId) - 0.04 * worth(s, u) * foesFirst;
     return { type: 'decide', unitId, choice: later > Math.max(0, now) * 0.3 ? 'hold' : 'act' };
   }
-  const foesToCome = E.liveUnits(s).filter(e => E.hostile(e, u) && !e.round.activated && E.manhattan(e, u) <= 12);
+  const foesToCome = E.liveUnits(sk).filter(e => E.hostile(e, u) && !e.round.activated && E.manhattan(e, u) <= 12);
   if (!foesToCome.length) return { type: 'decide', unitId, choice: 'act' };
   const sc = bestScore(s, unitId, { ...opts, level: P.level });
   return { type: 'decide', unitId, choice: holdValue(s, u, P, S0, foesToCome, sc) > sc ? 'hold' : 'act' };
@@ -1734,7 +1763,7 @@ export function pickScore(s, side, unitId, opts = {}, S = pickStrategy(s, side, 
   if (!u) return -Infinity;
   let v = bestScore(s, u.id, { ...opts, level: Math.min(P.level, 3) });
   // thinking a move ahead: Suppressing Fire goes before the charge it opens up
-  if (P.level >= 3) for (const e of E.liveUnits(s)) if (E.hostile(e, u) && E.manhattan(e, u) <= E.movementOf(s, u) + (E.typeOf(s, u).rangeMax || 1)) v = Math.max(v, v + 3 * suppressValue(s, u, e));
+  if (P.level >= 3) for (const e of E.liveUnits(seenBy(s, side))) if (E.hostile(e, u) && E.manhattan(e, u) <= E.movementOf(s, u) + (E.typeOf(s, u).rangeMax || 1)) v = Math.max(v, v + 3 * suppressValue(s, u, e));
   // a combined attack goes in its order: those still waiting for partners go after them
   if (P.level >= 3 && waitingFor(s, S, u.id)) v -= Math.max(0, waitGain(s, S, u.id)); // what he'd gain by going after them
   return v;

@@ -24,6 +24,7 @@ import { registerAuraView } from "./module/battle/aura-view.mjs";
 import { refreshBattleUI, repositionBattleUI, lockUnitTokens, lockUnitMoves, onUnitSelected, registerUnitClicks } from "./module/battle/battle-ui.mjs";
 import { refreshTactics, registerTactics } from "./module/battle/tactics-ui.mjs";
 import { registerDeployZones, drawDeployZones, setDeployChangeHandler } from "./module/battle/deploy.mjs";
+import { registerFog } from "./module/battle/fog.mjs";
 import { registerPreBattleCover } from "./module/battle/cover.mjs";
 import { registerReinforcements, drawReinforceZones, setReinforceChangeHandler } from "./module/battle/reinforce.mjs";
 import { registerTileTip, toggleTileTip, tileTipEnabled } from "./module/battle/tile-tip.mjs";
@@ -325,6 +326,7 @@ registerUiScale(); // battle overlays scale with the screen (David, 2026-11-09)
 registerUnitInfo();
 registerTactics();
 registerDeployZones();
+registerFog(); // fog of war on the map (2026-11-30)
 registerPreBattleCover();
 registerReinforcements();
 registerEquipment();

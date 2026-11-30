@@ -896,8 +896,67 @@ function isFront(s, attacker, defender) {
 function visibleTo(s, u, viewerAlliance) {
   // Hidden units can't be seen by other sides (players and their NPC allies share what they see).
   // They're only revealed by attacking, ending their turn next to a hostile unit, or an ability/the GM.
-  if (!u.hidden) return true;
-  return stealthFriends(alliance(u.side), viewerAlliance);
+  if (stealthFriends(alliance(u.side), viewerAlliance)) return true;
+  if (u.hidden) return false;
+  if (!fogOn(s) || !Number.isFinite(u.x)) return true;
+  if (u.spotted === ((s.turn && s.turn.round) || 0)) return true; // it attacked this round: its targets' side knows where it is
+  return fogSees(s, viewerAlliance, u.x, u.y);
+}
+
+// ---------------------------------------------------------------- fog of war (David, 2026-11-30)
+// A scene setting. Each side sees every square its units have a clear line to, however far, and shares it
+// (players with their allies). Lines are blocked by forest, mountains, city walls, fortress towers and closed
+// gates; units on a wall can be seen (the wall only blocks what lies past it) and see over it; units in forest or mountains
+// can't, except by an enemy right next to them (Scouts: within 3). A unit that attacks is seen by everyone
+// for the rest of the round.
+const fogOn = (s) => !!(s && s.fog && s.map && s.map.tiles);
+function sightTile(s, x, y) { const t = s.map.tiles && s.map.tiles[x + ',' + y]; return t ? burnState(s, x, y, t) : null; }
+/** Does this square stop sight passing through it? */
+function sightBlocks(s, x, y, fromWall = false) {
+  const t = sightTile(s, x, y); if (!t) return false;
+  if (t.terrain === 'forest' || t.terrain === 'mountain') return true;
+  const o = t.overlays || [];
+  if (fromWall) return false; // from the wall walk, the rest of the wall is no obstacle
+  if (o.includes('city-wall') || o.includes('fortress-tower')) return true;
+  if (o.includes('city-gate')) { const g = gateAt(s, x, y); return !(g && g.state === 'burned') && gateBlocks(g); }
+  return false;
+}
+/** Units in this square are out of sight except to enemies right next to them. */
+function sightCover(s, x, y) { const t = sightTile(s, x, y); return !!t && (t.terrain === 'forest' || t.terrain === 'mountain'); }
+const LOSC = new WeakMap(); // clear lines between squares, per map, while the same gates and burnt squares stand
+function lineClear(s, ax, ay, bx, by) {
+  const fromWall = isWallTop(s, ax, ay);
+  const sg = s.siege, dyn = sg ? (sg.gates || []).map(g => g.state).join(',') + '|' + Object.keys(sg.burnt || {}).join(';') : '';
+  let c = LOSC.get(s.map.tiles); if (!c || c.dyn !== dyn) { c = { dyn, m: new Map() }; LOSC.set(s.map.tiles, c); }
+  const k = ax + ',' + ay + '>' + bx + ',' + by; // directed: a viewer on the wall sees past it, one below doesn't
+  let r = c.m.get(k); if (r !== undefined) return r;
+  r = true;
+  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 16;
+  for (let i = 1; i < n && r; i++) {
+    const px = ax + 0.5 + (bx - ax) * i / n, py = ay + 0.5 + (by - ay) * i / n, cx = Math.floor(px), cy = Math.floor(py);
+    if ((cx === ax && cy === ay) || (cx === bx && cy === by)) continue;
+    const fx = px - cx, fy = py - cy;
+    if (Math.min(fx, 1 - fx, fy, 1 - fy) < 0.02) continue; // a line grazing a corner isn't stopped by it
+    if (sightBlocks(s, cx, cy, fromWall)) r = false;
+  }
+  c.m.set(k, r); return r;
+}
+const FOGU = new WeakMap(); // what each side sees, per state, while nobody has moved
+function fogSees(s, al, x, y) {
+  const viewers = liveUnits(s).filter(v => Number.isFinite(v.x) && stealthFriends(alliance(v.side), al));
+  const sig = viewers.map(v => v.id + '@' + v.x + ',' + v.y).join(';');
+  let c = FOGU.get(s); if (!c || c.sig !== sig || c.al !== al) { c = { sig, al, m: new Map() }; FOGU.set(s, c); }
+  const k = x + ',' + y; let r = c.m.get(k); if (r !== undefined) return r;
+  const cover = sightCover(s, x, y);
+  r = viewers.some(v => (v.x === x && v.y === y) || (cover ? manhattan(v, { x, y }) <= (trait(v, 'scouts') ? 3 : 1) : lineClear(s, v.x, v.y, x, y)));
+  c.m.set(k, r); return r;
+}
+/** Every square this alliance can see right now (for drawing the fog): a Set of "x,y". */
+function fogSquares(s, al) {
+  const out = new Set();
+  if (!s.map || !(s.map.cols > 0)) return out;
+  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (!fogOn(s) || fogSees(s, al, x, y)) out.add(x + ',' + y);
+  return out;
 }
 /** Sides that share sight and don't reveal each other: the same side, or Player with Ally. */
 function stealthFriends(a, b) {
@@ -1559,6 +1618,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   defender.round.attacksTaken = (defender.round.attacksTaken || 0) + 1;
   if (ranged) defender.round.rangedTaken = (defender.round.rangedTaken || 0) + 1;
   if (attacker.hidden) attacker.hidden = false;
+  if (fogOn(s)) attacker.spotted = (s.turn && s.turn.round) || 0; // fog: an attacker gives itself away for the round
 
   const result = {
     attacker: attacker.id, defender: defender.id, ranged, charge, rear, ambush, suppressed: suppressedNow,
@@ -2172,7 +2232,7 @@ function takeBackSnapshot(s) {
 }
 
 const DUEL_ACTIONS = new Set(['duelAnswer', 'duelResult', 'duelCancel']);
-const HOST_ONLY = new Set(['skillReveal', 'duelResult', 'duelCancel', 'triggerAllTactics', 'setGate', 'setHidden', 'setMap', 'paintTerrain', 'setLibrary', 'addUnit', 'editUnit', 'removeUnit',
+const HOST_ONLY = new Set(['setFog', 'skillReveal', 'duelResult', 'duelCancel', 'triggerAllTactics', 'setGate', 'setHidden', 'setMap', 'paintTerrain', 'setLibrary', 'addUnit', 'editUnit', 'removeUnit',
   'startBattle', 'resetBattle', 'startRound', 'skipPrompt', 'addMod', 'removeMod', 'adjust', 'setFacing',
   'setTactician', 'finishTactics', 'skipTactics', 'declareOutcome', 'aiNote']);
 
@@ -2478,6 +2538,10 @@ const ACTIONS = {
   },
 
   // ---------- GM: hide or reveal a unit (abilities, landmarks, rulings)
+  setFog(s, actor, a) { // fog of war switched on or off (the scene flag holds the setting; this redraws the units and notes it)
+    s.fog = !!a.on;
+    log(s, 'Fog of war is ' + (s.fog ? 'on' : 'off') + '.', { type: 'fog' });
+  },
   setHidden(s, actor, a) {
     const u = unitById(s, a.unitId);
     if (!u || !alive(u)) return err('No such unit');
@@ -2753,7 +2817,7 @@ const ACTIONS = {
     if (!alive(d)) { log(s, d.name + ' gave up before the attack landed.'); if (alive(u)) finishActivation(s, u); return; }
     ac.lastTargetId = d.id; // Hit and Fade rides away from this unit
     const rep = !!trait(u, 'repeating'); if (rep) ac.repeatLeft = trait(u, 'repeating') >= 2 ? 2 : 1; // Repeating: 1 more shot, Repeating+: 2 more
-    const res = resolveAttack(s, u, d, { movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, d, s, u), ambush: !!u.hidden && !SK.flag(s, d, 'cantBeAmbushed'), ...(rep ? { repeatShot: 1 } : {}) });
+    const res = resolveAttack(s, u, d, { movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, d, s, u), ambush: (!!u.hidden || (fogOn(s) && !visibleTo(s, u, alliance(d.side)))) && !SK.flag(s, d, 'cantBeAmbushed'), ...(rep ? { repeatShot: 1 } : {}) });
     if (!alive(u)) return;
     if (SK.pendingChoice(s)) { ac.skillResume = true; return; } // a battlefield skill's follow-up waits for a choice; the turn ends after it
     // Clear a Path: destroying an enemy after moving lets the unit move and attack again
@@ -3031,9 +3095,10 @@ function overwatchFire(s, u) {
     if (!alive(u) || u.hidden) break;
     if (!h.overwatch || !hostile(h, u) || SK.status(s, u, 'noOverwatchAgainst') || SK.flag(s, u, 'noOverwatchAgainst')) continue;
     if (!rangeOk(s, h, u)) continue;
+    if (!visibleTo(s, u, alliance(h.side))) continue; // fog: it can't fire on what its side can't see
     delete h.overwatch;
     log(s, h.name + ' fires on overwatch: ' + u.name + ' ended its turn in range!', { type: 'overwatch', unit: h.id, on: false, fired: true });
-    resolveAttack(s, h, u, { free: true, overwatch: true, ambush: !!h.hidden, noTactics: true });
+    resolveAttack(s, h, u, { free: true, overwatch: true, ambush: !!h.hidden || (fogOn(s) && !visibleTo(s, h, alliance(u.side))), noTactics: true });
     fired = true;
   }
   return fired;
@@ -3140,6 +3205,25 @@ function activeUnit(s, actor, unitId) {
   return { u, act: ac };
 }
 
+/**
+ * A move the mover's side thought clear, blocked by an enemy it couldn't see (fog or hiding): where it stops (the last
+ * empty square before the first unseen enemy on the way) and who it ran into; null if that isn't why the move fails.
+ */
+function unseenBump(s, u, budget, tx, ty) {
+  const al = alliance(u.side);
+  const unseen = liveUnits(s).filter(o => hostile(o, u) && !visibleTo(s, o, al));
+  if (!unseen.length) return null;
+  const known = Object.assign({}, s, { units: s.units.filter(o => !unseen.includes(o)) });
+  const r = reachable(known, u, budget), path = r.has(tx + ',' + ty) ? r.path(tx + ',' + ty) : null;
+  if (!path) return null;
+  let stop = { x: u.x, y: u.y };
+  for (const p of path) {
+    const o = unitAt(s, p.x, p.y);
+    if (o && unseen.includes(o)) return { x: stop.x, y: stop.y, by: o };
+    if (!o) stop = p; // friends are passed through, never stopped on
+  }
+  return null;
+}
 function doMove(s, actor, a, forced) {
   const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
   const { u, act: ac } = r;
@@ -3156,7 +3240,15 @@ function doMove(s, actor, a, forced) {
     if (dist > budget) warning = u.name + ' moved ' + dist + ' tiles; its movement is ' + budget + '.';
   } else {
     const reach = reachable(s, u, budget);
-    if (!reach.has(a.x + ',' + a.y)) return err('Out of movement range or blocked');
+    if (!reach.has(a.x + ',' + a.y)) {
+      // fog (and hiding): the way looked clear to this side but an unseen enemy stands on it; the unit stops short
+      const bump = unseenBump(s, u, budget, a.x, a.y);
+      if (!bump) return err('Out of movement range or blocked');
+      log(s, u.name + ' runs into ' + bump.by.name + ', unseen until now, and stops short.', { type: 'revealed', unit: bump.by.id });
+      if (bump.by.hidden) bump.by.hidden = false;
+      if (bump.x === u.x && bump.y === u.y) { u.round.moved = true; ac.started = true; ac.movedThisActivation = true; ac.tilesMoved = 0; ac.step = forced ? ac.step : 'act'; revealAround(s, u); settle(s); if (forced && alive(u)) finishActivation(s, u); return ok({ bumped: bump.by.id }); }
+      a = { ...a, x: bump.x, y: bump.y };
+    }
   }
   backsTurned(s, u, { x: a.x, y: a.y });
   if (!alive(u)) return ok();
@@ -3200,7 +3292,7 @@ function viewFor(s, viewer) {
 
 export { setFireTiles, movementOf as _movementOf, endRound as _endRound, imperialAura as _imperialAura, hidesIn as _hidesIn, officerWeaponLevel, casualtiesOf, evasionOf, evadeCasualties, disciplinedBonus, warDrumsBonus, hornReady, hornTargets, medLeft, medTargets, medHeal, checkpointMorale, checkpointsPassed, overwatchFire as _overwatchFire, surroundAfterTurn as _surroundAfterTurn,
   moveOptions, attackTargets, actionMenu, threatArea, extinguishTiles, waterNear, TACTIC_SIDES, tileRules, ladderTiles, climbTiles, insideCity, isWallTop, gateAt, gateHp, gateTargets, stairsAt,
-  newState, act, viewFor, prompt, reachable, duelTargets, movementOf, moraleState, visibleTo, rangeOk, mountainShields,
+  newState, act, viewFor, prompt, reachable, duelTargets, movementOf, moraleState, visibleTo, rangeOk, mountainShields, fogOn, fogSees, fogSquares, sightBlocks,
   resolveAttack, buildRoll, skillCheck, ACTIVE_MIN_MORALE, LAST_STAND_MAX_MORALE, setRng, yinYang, typeOf, officerOf, unitById, SIDES, settle, advance,
   liveUnits, hostile, alliance, manhattan, unitAt, alive, trait as unitTrait, TAKE_BACK_KEYS, damageValue,
   log as _log, igniteTile as _ignite, inBounds as _inBounds, passable as _passable, endAfterAttack as _endAfterAttack, finishActivation as _finishActivation, endInterject as _endInterject, isRear as _isRear, isFront as _isFront, newRoundFlags,

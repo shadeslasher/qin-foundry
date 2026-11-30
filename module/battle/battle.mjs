@@ -137,6 +137,14 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
       objPick: (ev, el) => startPick(el.dataset.id, el.dataset.kind),
       objRemove: (ev, el) => removeCondition(el.dataset.id),
       objExtract: (ev, el) => startExtractionBrush(el.dataset.mode),
+      fogToggle: async function () {
+        const sc = canvas.scene; if (!sc || !game.user.isGM) return;
+        const on = !sc.getFlag(SYSTEM_ID, "fogOfWar");
+        await sc.setFlag(SYSTEM_ID, "fogOfWar", on);
+        const b = getBattle();
+        if (b.active && b.sceneId === sc.id) await battleRequest({ type: "setFog", on }); // hide or show the units right away
+        this.render?.();
+      },
       hotkeys: async () => (await import("../hotkeys.mjs")).HotkeyGuide.toggle(),
       sounds: async () => (await import("../sound.mjs")).SoundPanel.toggle(),
       deployUnit: (ev, el) => deployUnit(el.dataset.actorId),
@@ -170,6 +178,7 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
     const ctx = { isGM: game.user.isGM, active: battle.active, sceneName: canvas.scene?.name ?? "—", sideChoices: SIDES, compactUnits: !!game.settings.get(SYSTEM_ID, "compactUnits") };
     // the map generator card: GM only, on scenes imported from the map generator
     const mf = game.user.isGM ? mapFlag(canvas.scene) : null;
+    if (mf) ctx.fogCard = { on: !!canvas.scene.getFlag(SYSTEM_ID, "fogOfWar") }; // fog of war (David, 2026-11-30), a scene setting
     if (mf) ctx.mapCard = !mf.layoutCode ? { why: "This map has no layout code, so it can't be redrawn. Re-import it from a new export." }
       : !hasMapRenderer() ? { why: "Redrawing and painting this map need the map generator, which comes with the Three Kingdoms module." }
       : { ready: true };

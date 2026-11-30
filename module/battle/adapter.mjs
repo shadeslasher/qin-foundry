@@ -173,6 +173,7 @@ export function buildState(battle, { useLastPosition = null, terrainFor = null }
   try { s.siegeStock = allStocks(); } catch { s.siegeStock = null; }
   s.revealPicks = battle.revealPicks ?? []; // battle-start reveals waiting for the GM (or the AI) to pick a hidden enemy
   s.deployZones = scene?.getFlag?.(SYSTEM_ID, DEPLOY_FLAG) ?? []; // deployment squares, saved with the scene
+  s.fog = !!scene?.getFlag?.(SYSTEM_ID, "fogOfWar"); // fog of war (David, 2026-11-30): a scene setting
   s.objectives = foundry.utils.deepClone(scene?.getFlag?.(SYSTEM_ID, OBJECTIVES_FLAG) ?? emptyObjectives()); // victory / defeat conditions
   s.objState = battle.objState ?? freshObjState();
   s.aiSeen = battle.aiSeen ?? null; // where each side last saw the other's units (the AI remembers hidden ones)
@@ -308,7 +309,7 @@ async function writeBack(battle, s, scene, rides = null, walks = null) {
   const size = scene?.grid.size ?? 100;
   const tokenUpdates = [];
   const actorUpdates = [];
-  const manage = game.settings.get(SYSTEM_ID, "manageStealth");
+  const manage = game.settings.get(SYSTEM_ID, "manageStealth") || !!s.fog; // fog of war always hides what the players can't see
   const rotate = game.settings.get(SYSTEM_ID, "rotateFacing");
   battle.meta = {};
   for (const u of s.units) {
