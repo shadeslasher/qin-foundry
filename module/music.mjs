@@ -6,6 +6,7 @@
 // The system ships no music: a module adds tracks with game.qin.registerMusicTracks([{ key, name, en?, src, group?, pk?,
 // loops?, dur?, note? }]) (the RTK13 set lives in the private rtk13-map module).
 import { SYSTEM_ID } from "./config.mjs";
+import { channelLevel } from "./volume.mjs";
 import { startChannel, positionAt, pauseChannel, resumeChannel, cycleMode, nextKey, onEnd, filterTracks, fmtTime, MODE_LABEL, FADES } from "./music-rules.mjs";
 
 const CH = "music", NOTES = "musicNotes", VOL = "musicVolume", MUTED = "musicMuted", FAVS = "musicFavs";
@@ -29,7 +30,7 @@ export const musicState = () => foundry.utils.deepClone(get(CH, {}) ?? {});
 const notes = () => get(NOTES, {}) ?? {};
 const noteOf = (t) => notes()[t.key] ?? t.note ?? "";
 const favs = () => get(FAVS, []) ?? [];
-const volume = () => (get(MUTED, false) ? 0 : Math.max(0, Math.min(1, Number(get(VOL, 0.6)))));
+const volume = () => channelLevel("music"); // Options > Sound: Music times All sound
 
 /* ---------------------------------------------------------------- GM: changing the channel */
 /** Start a track for everyone (key null = stop). Opts: fade (s), mode, list (for Next), by. */
@@ -153,7 +154,7 @@ const Pill = {
     if (!game.ready) return;
     this.css();
     const ch = get(CH, {}) ?? {}, t = track(ch.key), gm = game.user.isGM;
-    const show = t || (gm && TRACKS.length);
+    const show = gm && (t || TRACKS.length); // the GM's only: players just hear it (David, 2026-11-29)
     if (!show) { if (this.el) this.el.style.display = "none"; return; }
     this.el ??= Object.assign(document.createElement("div"), { id: "qin-music-pill" });
     if (!this.el.isConnected) document.body.appendChild(this.el);
@@ -167,7 +168,7 @@ const Pill = {
         <span class="bt on" data-a="mode" title="When the track ends: ${MODE_LABEL[mode]} (click to change)">${icon}</span>
         <span class="bt" data-a="stop" title="Stop the music (fades out)">■</span>
         <span class="bt" data-a="lib" title="Track list (J)">☰</span>` : ""}
-      <input type="range" min="0" max="1" step="0.05" value="${volume()}" title="Your music volume (only you)">
+      <input type="range" min="0" max="1" step="0.05" value="${get(VOL, 0.6)}" title="Your music volume (only you)">
       <span class="bt" data-a="mute" title="${get(MUTED, false) ? "Unmute" : "Mute"} (only you)">${get(MUTED, false) ? "🔇" : "🔊"}</span>`;
     this.wire(); this.tick();
   },
@@ -273,6 +274,7 @@ export function registerMusic() {
     precedence: CONST.KEYBINDING_PRECEDENCE?.NORMAL, onDown: () => { Library.toggle(); return true; },
   });
   Hooks.once("ready", () => { Player.apply(true); Pill.render(); });
+  Hooks.on("qinVolumeChanged", () => { Player.volume(); Pill.render(); });
 }
 export const musicPanelOpen = () => Library.isOpen();
 export const toggleMusicPanel = (show) => Library.toggle(show);

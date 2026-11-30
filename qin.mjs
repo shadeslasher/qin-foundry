@@ -62,6 +62,8 @@ import { registerCombatState } from "./module/combat-state.mjs";
 import { registerSkillEffects } from "./module/skill-effects.mjs";
 import { CombatPanel, registerCombatPanel, togglePanelKey } from "./module/combat-panel.mjs";
 import { registerDock } from "./module/dock.mjs";
+import { registerVolume } from "./module/volume.mjs";
+import { registerOptionsPanel, OptionsPanel } from "./module/options-panel.mjs";
 import { registerSiegeStock } from "./module/siege-stock.mjs";
 import { registerBudget } from "./module/budget.mjs";
 import { toggleCutsceneMaker, cutsceneMakerOpen, registerCutsceneBackgrounds, cutsceneStepping } from "./module/cutscene.mjs";
@@ -88,7 +90,7 @@ Hooks.once("init", () => {
   CONFIG.QIN = CFG;
   CONFIG.qinFactions ??= {};
   globalThis.qin = game.qin = { config: CFG, rules: QinRules, openBattle: () => BattlePanel.open(), battleRequest, registerFactions, factionList, openUnitInfo, openOfficerView, importBattleMap: () => importBattleMap(SYSTEM_ID),
-    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
+    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openOptions: () => OptionsPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
     recovery: { rate: Recovery.recoveryRate, preview: Recovery.recoverDays, update: Recovery.recoveryUpdate, recoverActors: Recovery.recoverActors },
     recorder: { record: Recorder.record }, testBench: { setup: TestBench.setup, reset: TestBench.reset, recordSkill: TestBench.recordSkill } };
 
@@ -253,7 +255,9 @@ Hooks.once("init", () => {
     onDown: () => { toggleTileTip(); return true; },
   });
   registerTileTip();
+  registerVolume();
   registerSounds();
+  registerOptionsPanel();
   registerMusic();
   game.keybindings.register(SYSTEM_ID, "nameLabels", {
     name: "Unit names", hint: "Show every unit's name (and its officer) under its stand. Press again to hide them. Holding Alt shows them while it's held.",
@@ -369,7 +373,8 @@ function addDockEntries() {
   d.add({ id: "names", section: "battle", order: 30, label: "Unit names", icon: "fa-solid fa-tag", key: "qin.nameLabels", visible: onCanvas, onClick: () => toggleNameLabels(), switch: () => nameLabelsOn() });
   d.add({ id: "tiletip", section: "battle", order: 40, label: "Tile info", icon: "fa-solid fa-circle-info", key: "qin.tileTip", visible: onCanvas, onClick: () => toggleTileTip(), switch: () => tileTipEnabled() });
   d.add({ id: "danger", section: "battle", order: 50, label: "Danger zone", icon: "fa-solid fa-triangle-exclamation", key: "qin.dangerZone", visible: onCanvas, onClick: () => toggleDangerZone(), switch: () => dangerZoneOn() });
-  d.add({ id: "sounds", section: "tools", order: 10, label: "Sounds", icon: "fa-solid fa-volume-high", key: "qin.soundPanel", onClick: () => SoundPanel.toggle(), active: () => !!SoundPanel.instance?.rendered });
+  d.add({ id: "options", section: "tools", order: 5, label: "Options", icon: "fa-solid fa-gear", key: "qin.optionsPanel", onClick: () => OptionsPanel.toggle(), active: () => !!OptionsPanel.instance?.rendered });
+  d.add({ id: "sounds", section: "tools", gm: true, order: 10, label: "Sounds", icon: "fa-solid fa-volume-high", key: "qin.soundPanel", onClick: () => SoundPanel.toggle(), active: () => !!SoundPanel.instance?.rendered });
   d.add({ id: "music", section: "tools", gm: true, order: 15, label: "Music", icon: "fa-solid fa-music", key: "qin.musicPanel", onClick: () => toggleMusicPanel(), active: () => musicPanelOpen() });
   d.add({ id: "hotkeys", section: "tools", order: 20, label: "Hotkeys", icon: "fa-solid fa-keyboard", key: "qin.hotkeys", onClick: () => HotkeyGuide.toggle(), active: () => !!HotkeyGuide.instance?.rendered });
   d.add({ id: "newunit", section: "gm", gm: true, order: 10, label: "New unit", icon: NEW_UNIT_TOOL.icon, key: "qin.newUnit", onClick: () => newUnitDialog() });

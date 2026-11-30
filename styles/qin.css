@@ -1611,3 +1611,31 @@ a.qin-pr-rank .fa-pen { opacity: .6; }
 .qin-tr-unit .hb span { display: block; height: 3px; border-radius: 2px; background: #6a9a4a; }
 .qin-tr-unit.down { opacity: .5; }
 .qin-tr-units .full { font-size: .8em; color: #e0a07a; margin-top: 4px; }
+
+/* Options window (2026-11-29) */
+.qin-options .window-content { padding: 0; }
+.qin-opt-tabs { display: flex; border-bottom: 1px solid rgba(128,128,128,.35); }
+.qin-opt-tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 6px 0; opacity: .7; }
+.qin-opt-tabs button.on { opacity: 1; font-weight: 600; border-bottom: 2px solid var(--color-warm-2, #d9b45a); }
+.qin-opt-body { padding: 10px 12px 4px; }
+.qin-opt { margin-bottom: 12px; }
+.qin-opt .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.qin-opt .pct { opacity: .7; font-size: .85em; }
+.qin-opt .sub { font-size: .8em; opacity: .7; margin-top: 3px; line-height: 1.35; }
+.qin-opt-seg { display: flex; margin-top: 5px; gap: 0; }
+.qin-opt-seg button { flex: 1; border-radius: 0; margin: 0; padding: 3px 0; font-size: .9em; }
+.qin-opt-seg button:first-child { border-radius: 5px 0 0 5px; }
+.qin-opt-seg button:last-child { border-radius: 0 5px 5px 0; }
+.qin-opt-seg button.on { background: var(--color-warm-2, #d9b45a); color: #1b1712; font-weight: 600; }
+.qin-opt-sw { flex: 0 0 36px; width: 36px; height: 20px; min-height: 0; padding: 0; border-radius: 10px; position: relative; }
+.qin-opt-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: rgba(160,150,130,.9); transition: left .12s; }
+.qin-opt-sw.on { background: rgba(217,180,90,.45); }
+.qin-opt-sw.on::after { left: 19px; background: #ffe6a6; }
+.qin-opt-vol { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.qin-opt-vol button { flex: 0 0 30px; width: 30px; height: 24px; min-height: 0; padding: 0; }
+.qin-opt-vol button.off { color: #d0695c; }
+.qin-opt-vol input { flex: 1; }
+.qin-opt-pv { border: 1px dashed rgba(128,128,128,.5); border-radius: 5px; padding: 6px 8px; margin-bottom: 10px; }
+.qin-opt-pv .q { font-size: calc(var(--qin-scale, 1.15) * 0.875rem); margin-bottom: 3px; }
+.qin-opt-ft { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 8px; border-top: 1px solid rgba(128,128,128,.35); font-size: .85em; opacity: .85; }
+.qin-opt-ft button { width: auto; flex: 0 0 auto; padding: 2px 10px; }

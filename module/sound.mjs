@@ -6,6 +6,7 @@
 // (they ride on the battle animation every client already plays); menu sounds only for the person clicking.
 import { SYSTEM_ID } from "./config.mjs";
 import { atSpeed } from "./battle/battle-speed.mjs";
+import { channelLevel } from "./volume.mjs";
 
 /** Every moment the battle can play a sound for, grouped as in the panel. `local`: only the person acting hears it. */
 export const MOMENT_GROUPS = [
@@ -59,7 +60,7 @@ export function pickSound(list, rnd = Math.random()) { return list.length ? list
 
 const get = (k, d) => { try { return game.settings.get(SYSTEM_ID, k); } catch { return d; } };
 const overrides = () => get("soundOverrides", {}) ?? {};
-export function soundVolume() { return get("soundMuted", false) ? 0 : Math.max(0, Math.min(1, Number(get("soundVolume", 0.7)))); }
+export function soundVolume() { return channelLevel("sound"); } // Options > Sound: Sound effects times All sound
 
 const lastPlayed = new Map();
 /** Play a moment on this computer. `minGap` (ms) stops the same moment piling up (cursor moves, several falls). */
@@ -210,7 +211,7 @@ const fileName = (p) => decodeURIComponent(String(p).split("/").pop() ?? p).repl
 /** The Sounds window. Built on first use, so this file also loads where Foundry's window classes don't exist (tests). */
 export const SoundPanel = {
   instance: null,
-  toggle() { if (this.instance?.rendered) this.instance.close(); else (this.instance ??= new (panelClass())()).render({ force: true }); },
+  toggle() { if (!game.user?.isGM) return; if (this.instance?.rendered) this.instance.close(); else (this.instance ??= new (panelClass())()).render({ force: true }); },
   refresh() { if (this.instance?.rendered) this.instance.render(); },
 };
 let PanelClass = null;
@@ -218,19 +219,15 @@ const panelClass = () => PanelClass ??= class SoundPanelApp extends foundry.appl
   static DEFAULT_OPTIONS = {
     id: "qin-sounds", classes: ["qin", "qin-sounds"],
     window: { title: "Sounds", icon: "fa-solid fa-volume-high", resizable: true },
-    position: { width: 420, height: game.user?.isGM ? 640 : "auto" },
+    position: { width: 420, height: 640 },
     actions: {
       test: (ev, el) => { lastPlayed.delete(el.dataset.m); playMoment(el.dataset.m, { minGap: 0 }); },
       add: (ev, el) => addFile(el.dataset.m),
       reset: async (ev, el) => { const o = { ...overrides() }; delete o[el.dataset.m]; await game.settings.set(SYSTEM_ID, "soundOverrides", o); },
-      mute: async () => { await game.settings.set(SYSTEM_ID, "soundMuted", !get("soundMuted", false)); SoundPanel.instance?.render(); },
     },
   };
   async _renderHTML() {
-    const vol = Math.round(Number(get("soundVolume", 0.7)) * 100), muted = !!get("soundMuted", false);
-    let html = `<div class="qin-snd-top"><button type="button" data-action="mute" class="qin-snd-mute ${muted ? "on" : ""}" title="${muted ? "Unmute" : "Mute"}"><i class="fa-solid fa-volume-${muted ? "xmark" : "high"}"></i></button>
-      <input type="range" class="qin-snd-vol" min="0" max="100" step="1" value="${vol}" ${muted ? "disabled" : ""}><span class="qin-snd-pct">${vol}%</span></div>
-      <p class="qin-muted">Your volume only. Foundry's own sliders don't change it.</p>`;
+    let html = `<p class="qin-muted">Pick which sounds play for each moment. Your volume is in Options (Sound).</p>`;
     if (game.user.isGM) {
       const o = overrides();
       for (const [g, list] of MOMENT_GROUPS) {
@@ -252,9 +249,6 @@ const panelClass = () => PanelClass ??= class SoundPanelApp extends foundry.appl
   }
   _replaceHTML(result, content) {
     content.innerHTML = result;
-    const r = content.querySelector(".qin-snd-vol"), pct = content.querySelector(".qin-snd-pct");
-    r?.addEventListener("input", () => { pct.textContent = `${r.value}%`; });
-    r?.addEventListener("change", async () => { await game.settings.set(SYSTEM_ID, "soundVolume", Number(r.value) / 100); playMoment("Select / confirm", { minGap: 0 }); });
   }
 };
 
@@ -274,7 +268,7 @@ export function registerSounds() {
   game.settings.register(SYSTEM_ID, "soundMuted", { scope: "client", config: false, type: Boolean, default: false });
   game.settings.register(SYSTEM_ID, "soundOverrides", { scope: "world", config: false, type: new ObjectField(), default: {}, onChange: () => SoundPanel.refresh() });
   game.keybindings.register(SYSTEM_ID, "soundPanel", {
-    name: "Sounds", hint: "Opens the Sounds window (your volume; the GM also picks which sound plays when). Press again to close it.",
+    name: "Sounds", hint: "Opens the Sounds window, where the GM picks which sound plays when. Press again to close it.", restricted: true,
     editable: [{ key: "KeyM" }], precedence: CONST.KEYBINDING_PRECEDENCE?.NORMAL,
     onDown: () => { SoundPanel.toggle(); return true; },
   });
