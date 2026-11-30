@@ -48,7 +48,7 @@ test('status icons: Command roll bonus/penalty, defense, ranged defense', () => 
   battle.meta.t = { round: { holding: true }, fx: { poison: 1 } };
   const st = U.unitStatus(tok({ traits: '<p>Brace - x</p><p>Shielded+ - y</p>' }));
   assert.strictEqual(st.defense, 1, 'hold 1 + brace 1 - poison 1 (Shielded+ adds no melee defense)');
-  assert.strictEqual(st.rangedDefense, -1, 'poison 1 (Shielded cuts ranged casualties instead of adding defense, 2026-11-26)');
+  assert.strictEqual(st.rangedDefense, 1, 'Shielded+ 2 - poison 1 (ranged defense from Shielded since 2026-11-30)');
   // not moved this round: Precision+; stood still last turn: Range Up+, Shield Battery
   battle.meta.t = { round: {}, fx: { stillLast: true } };
   const p = U.unitStatus(tok({ range: 3, traits: '<p>Precision+ - a</p><p>Range Up+ - b</p><p>Shield Battery - c</p>' }));

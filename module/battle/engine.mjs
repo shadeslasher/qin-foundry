@@ -1157,6 +1157,13 @@ function buildRoll(s, unit, role, ctx) {
     if (ctx.ranged && trait(unit, 'shield battery') && fx(unit).stillLast) parts.push(['Shield Battery: ranged defense', 2]);
     if (!ctx.ranged && saddleOf(s, unit) >= 2) parts.push(['Saddle+: melee defense', 1]);
     // Deflect no longer adds ranged defense: it halves the casualties of the first 1 / 2 / 3 ranged attacks each round (see resolveAttack, David 2026-11-26)
+    // David, 2026-11-30: Deflect also gives ranged defense +2 on the shots it covers, and Shielded / + / ++ / EX ranged defense
+    // +1 / +2 / +3 / +4, both on top of their casualty cuts (so heavy shield units stop losing most rolls, and so most morale, to massed
+    // archers). Sims can set globalThis.__qinDefRoll = 'old' for the rule before.
+    if (ctx.ranged && globalThis.__qinDefRoll !== 'old') {
+      if (trait(unit, 'shielded') && shieldMode() !== 'roll') parts.push(['Shielded: ranged defense', tierVal(trait(unit, 'shielded'), [1, 2, 3, 4])]);
+      if (trait(unit, 'deflect') && (unit.round?.rangedTaken || 0) < tierVal(trait(unit, 'deflect'), [1, 2, 3])) parts.push(['Deflect: ranged defense', 2]);
+    }
     if (fx(unit).poison) parts.push(['Poisoned: melee & ranged defense', -fx(unit).poison]);
     if (hasTactic(s, unit, 'defend')) parts.push(['Tactic: Defend (melee & ranged defense)', 2]);
     if (ctx.ranged && t.weapon === 'ranged' && hasTactic(s, unit, 'divineWinds')) parts.push(['Tactic: Divine Winds (ranged defense)', 2]);

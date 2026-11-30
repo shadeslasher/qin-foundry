@@ -285,7 +285,8 @@ export function unitStatus(token) {
   const supp = !!fx.suppressed; // Suppressing Fire: Attack -2, melee and ranged defense -2, Hold and Brace lost
   if (supp) attack -= 2;
   const defense = (round.holding && !supp ? 1 + tierVal(tr.brace, [1, 2, 3]) : 0) - (supp ? 2 : 0) + both; // Shielded gives ranged defense only (2026-10-30)
-  const rangedDefense = both - (supp ? 2 : 0) // Shielded no longer adds ranged defense: it cuts ranged casualties (2026-11-26)
+  const rangedDefense = both - (supp ? 2 : 0) // Shielded cuts ranged casualties (2026-11-26) and adds ranged defense +1..+4 (2026-11-30)
+    + tierVal(tr.shielded, [1, 2, 3, 4]) + (tr.deflect && (round.rangedTaken || 0) < tierVal(tr.deflect, [1, 2, 3]) ? 2 : 0) // Deflect +2 while it still covers shots this round
     + (fx.stillLast && tr["shield battery"] ? 2 : 0);
   let range = s.range > 1 && fx.stillLast ? tierVal(tr["range up"], [1, 2]) : 0;
   // the square it stands on (battle maps): command, defense, range
