@@ -1,5 +1,5 @@
 // The traits David moved into Battle traits on 2026-10-24 (Battle Sheets): Outrider, Trample, Stalwart, Shock Troop,
-// Hold the Line, Zealot, Suppressing Fire, Repeating, Ambusher, Woodsmen, Scouts, Disciplined, Fanatic, Levy, Cowardly.
+// Hold the Line, Zealot, Suppressing Fire, Repeating (two attacks at half casualties since 2026-11-29), Ambusher, Woodsmen, Scouts, Disciplined, Fanatic, Levy, Cowardly.
 import test from 'node:test';
 import assert from 'node:assert';
 import * as R from '../module/battle/engine.mjs';
@@ -117,14 +117,19 @@ test('Zealot: Command rolls +1/+2/+3 at 25 morale or less instead of the Demoral
   assert.strictEqual(part(rollOf(s, A, 'attacker', D), /^Zealot/), 0, 'only when low');
 });
 
-test('Repeating: two hits of half damage (and half pen), armor counted against each', () => {
-  // attacker 9+2 = 11 vs 0: damage 6 + 11 = 17 -> hits of 9 and 8, armor 3 -> 6 + 5 = 11 casualties (a normal hit: 14)
-  let { D, r } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 }));
-  assert.strictEqual(r.casualtiesDefender, 11);
-  assert.strictEqual(D.men, 100 - 11);
-  // armor pen 2 is split 1 + 1 over the two hits and goes through on top: (6 + 1) + (5 + 1) = 13
-  ({ r } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 })));
-  assert.strictEqual(r.casualtiesDefender, 13);
+test('Repeating: two attacks, each doing half its final casualties (rounded up)', () => {
+  // attacker 9+2 = 11 vs 0: damage 6 + 11 = 17 - armor 3 = 14 casualties for a normal hit -> 7 per attack, twice
+  let { s, D, r } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 }));
+  const hits = s.log.filter(e => e.detail && e.detail.type === 'attack');
+  assert.strictEqual(hits.length, 2, 'two attacks');
+  assert.strictEqual(r.casualtiesDefender, 7);
+  assert.strictEqual(D.men, 100 - 14);
+  // armor pen 2: 16 for a normal hit -> 8 + 8
+  ({ D } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 })));
+  assert.strictEqual(D.men, 100 - 16);
+  // odd casualties round up on each attack: armor 4 -> 13 -> 7 + 7
+  ({ D } = duel(unitType('a'), unitType('d', { armor: 4 }), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 })));
+  assert.strictEqual(D.men, 100 - 14);
 });
 
 test('Trample: a winning charge against infantry costs the defender 5 more morale', () => {
@@ -258,9 +263,9 @@ test('Evasion: ignores 25/40/55% of melee casualties (EX 70%), pen included, rou
   // the attacker evades the melee strike back too: defender wins 9 vs 2 (attacker bonus): dmg 6 + 7 = 13 - 3 armor = 10 -> Evasion 25%: 7.5 -> 8
   ({ r } = duel(unitType('a'), unitType('d'), [0, 0, 9, 0], (a, d) => { a.traitTiers = { evasion: 1 }; }));
   assert.strictEqual(r.casualtiesAttacker, 8);
-  // Repeating: evasion takes its share of the two hits together
-  ({ r } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0], (a, d) => { a.traitTiers = { repeating: 1 }; d.traitTiers = { evasion: 3 }; }));
-  assert.strictEqual(r.casualtiesDefender, Math.ceil(13 * 0.45), '13 over two hits, 55% ignored -> 5.85 -> 6');
+  // Repeating: Evasion first (16 x 0.45 = 7.2 -> 8), then half of that on each of the two attacks (4 + 4)
+  let D2; ({ D: D2 } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], (a, d) => { a.traitTiers = { repeating: 1 }; d.traitTiers = { evasion: 3 }; }));
+  assert.strictEqual(D2.men, 100 - 8);
 });
 
 test('Disciplined: no longer halves morale loss, and the engine adds nothing at battle start (the sheet sets the resting morale)', () => {

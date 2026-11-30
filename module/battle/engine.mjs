@@ -1280,7 +1280,18 @@ function catapultShot(s, attacker, defender) {
   // every shot from a catapult (David, 2026-11-20); a Hybrid crew's melee blow at an adjacent enemy isn't a shot
   return onCatapult(s, attacker) && !(hybridOf(attacker) && manhattan(attacker, defender) === 1);
 }
-function resolveAttack(s, attacker, defender, opts) {
+// Repeating (David, 2026-11-29; was one attack split into two half hits): the unit attacks twice, each attack doing half its final
+// casualties (rounded up). The second follows only if both units are still in the fight; it sets off no tactics of its own.
+function resolveAttack(s, attacker, defender, opts = {}) {
+  if (!opts.repeatShot && trait(attacker, 'repeating')) {
+    const r1 = resolveAttackOnce(s, attacker, defender, { ...opts, repeatShot: 1 });
+    if (!r1 || r1.cancelled || !alive(attacker) || !alive(defender)) return r1;
+    const r2 = resolveAttackOnce(s, attacker, defender, { ...opts, repeatShot: 2, noTactics: true });
+    return r2 ? { ...r2, killedBy: r2.killedBy || r1.killedBy, repeating: [r1, r2] } : r1;
+  }
+  return resolveAttackOnce(s, attacker, defender, opts);
+}
+function resolveAttackOnce(s, attacker, defender, opts) {
   const cat = catapultShot(s, attacker, defender), was = s.catapultShot;
   if (cat) { s.catapultShot = attacker.id; attacker._catShot = true; }
   try {
@@ -1406,9 +1417,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   const hitDef = (dmg, pen) => { const arm = noArmorA ? 0 : armorOf(dt, defender, trait(attacker, 'shield breaker'));
     if (shPct && shieldMode() === 'dmg') { if (!(dmg > 0)) return 0; const over = Math.max(0, dmg - Math.max(0, arm || 0)); return Math.max(0, pen || 0) + evadeCasualties(over, shPct); }
     return casualtiesOf(dmg, arm, pen, 0, 0); };
-  // Repeating: the attack lands as two hits of half damage (and half pen) each; armor counts against each hit. Evasion then takes its share of the total.
-  const repeating = !!trait(attacker, 'repeating') && dmgToDef > 0;
-  let casDef = evadeCasualties(repeating ? hitDef(Math.ceil(dmgToDef / 2), Math.ceil(penA / 2)) + hitDef(Math.floor(dmgToDef / 2), Math.floor(penA / 2)) : hitDef(dmgToDef, penA), evDef);
+  let casDef = evadeCasualties(hitDef(dmgToDef, penA), evDef);
   if (shPct && shieldMode() === 'pct') casDef = evadeCasualties(casDef, shPct);
   // Deflect (David, 2026-11-26; was ranged defense +3): 50% fewer casualties from the first ranged attack each round, Deflect+ the first two,
   // Deflect++ the first three. After Shielded, so the two multiply (Shielded++ and Deflect: 77.5% fewer).
@@ -1419,6 +1428,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   // officers' battlefield skills: damage taken (−N, at least 1), half casualties, damage dealt back to melee attackers
   const lessHurt = (u, c) => { if (c <= 0) return c; const dt2 = SK.stat(s, u, 'damageTaken', skc(u)); if (dt2) c = Math.max(1, c + dt2); if (SK.flag(s, u, 'casualtyHalf', skc(u))) c = Math.ceil(c / 2); return c; };
   casDef = lessHurt(defender, casDef); casAtt = lessHurt(attacker, casAtt);
+  if (opts.repeatShot && casDef > 0) casDef = Math.ceil(casDef / 2); // Repeating: each of its two attacks does half its final casualties
   if (!ranged) { const refl = SK.stat(s, defender, 'reflectMelee', skc(defender)); if (refl > 0) { casAtt += refl; log(s, defender.name + ' deals ' + refl + ' damage back to ' + attacker.name + ' (battlefield skill).', { type: 'skill', unit: defender.id }); } }
 
   // Morale loss for the loser
