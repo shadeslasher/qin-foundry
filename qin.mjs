@@ -377,6 +377,9 @@ function addDockEntries() {
   d.add({ id: "sounds", section: "tools", gm: true, order: 10, label: "Sounds", icon: "fa-solid fa-volume-high", key: "qin.soundPanel", onClick: () => SoundPanel.toggle(), active: () => !!SoundPanel.instance?.rendered });
   d.add({ id: "music", section: "tools", gm: true, order: 15, label: "Music", icon: "fa-solid fa-music", key: "qin.musicPanel", onClick: () => toggleMusicPanel(), active: () => musicPanelOpen() });
   d.add({ id: "hotkeys", section: "tools", order: 20, label: "Hotkeys", icon: "fa-solid fa-keyboard", key: "qin.hotkeys", onClick: () => HotkeyGuide.toggle(), active: () => !!HotkeyGuide.instance?.rendered });
+  // GM controls (hide/reveal, level, heal, AI) moved here from the Battle panel (David, 2026-11-29)
+  let gmMod = null; import("./module/battle/gm-panel.mjs").then(m => { gmMod = m; }).catch(() => {});
+  d.add({ id: "gmcontrols", section: "gm", gm: true, order: 5, label: "GM controls", icon: "fa-solid fa-sliders", onClick: async () => (gmMod ??= await import("./module/battle/gm-panel.mjs")).GmPanel.toggle(), active: () => !!gmMod?.GmPanel?.instance?.rendered });
   d.add({ id: "newunit", section: "gm", gm: true, order: 10, label: "New unit", icon: NEW_UNIT_TOOL.icon, key: "qin.newUnit", onClick: () => newUnitDialog() });
   d.add({ id: "uniteditor", section: "gm", gm: true, order: 20, label: "Unit editor", icon: UNIT_EDITOR_TOOL.icon, onClick: () => UnitEditorApp.open(), active: () => UnitEditorApp.isOpen });
   d.add({ id: "cutscene", section: "gm", gm: true, order: 30, label: "Cutscenes", icon: "fa-solid fa-clapperboard", key: "qin.cutsceneMaker", onClick: () => toggleCutsceneMaker(), active: () => cutsceneMakerOpen() });

@@ -66,7 +66,6 @@
         {{/each}}
       </ul>
       {{/if}}
-      {{#if isGM}}<div class="qin-btns"><button type="button" data-action="gmPanel" title="Hide/reveal and level up or down the selected units"><i class="fa-solid fa-sliders"></i> GM controls</button></div>{{/if}}
     {{else}}
       <p>The GM hasn't started a battle.</p>
     {{/if}}
@@ -212,7 +211,6 @@
         <button type="button" data-action="rzNew"><i class="fa-solid fa-plus"></i> New zone</button></div>
       <p class="qin-muted">Paint a zone, then drag units onto it: they stay hidden from the players and out of the battle until that round starts.</p>
     </div>{{/if}}
-    <div class="qin-btns"><button type="button" data-action="gmPanel" title="Hide/reveal and level up or down the selected units"><i class="fa-solid fa-sliders"></i> GM controls</button></div>
     {{/if}}
   </div>
 {{/unless}}

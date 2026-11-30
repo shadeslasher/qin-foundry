@@ -113,7 +113,7 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
   static DEFAULT_OPTIONS = {
     id: "qin-battle-panel",
     classes: ["qin", "qin-battle"],
-    window: { title: "Battle", icon: "fa-solid fa-chess-rook", resizable: true, controls: [{ icon: "fa-solid fa-sliders", label: "GM controls", action: "gmPanel", visible: () => game.user.isGM }, { icon: "fa-solid fa-keyboard", label: "Hotkeys", action: "hotkeys" }, { icon: "fa-solid fa-volume-high", label: "Sounds", action: "sounds" }] },
+    window: { title: "Battle", icon: "fa-solid fa-chess-rook", resizable: true, controls: [{ icon: "fa-solid fa-keyboard", label: "Hotkeys", action: "hotkeys" }, { icon: "fa-solid fa-volume-high", label: "Sounds", action: "sounds" }] },
     position: { width: 400, height: 640, top: 80, left: 120 },
     actions: {
       do: BattlePanel.#do,
@@ -222,7 +222,7 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
           : r === "victory" ? `<b>Victory!</b> ${byGM ? "The GM ended the battle." : "Every victory condition is met."}`
           : `<b>Defeat.</b> ${byGM ? "The GM ended the battle." : "A defeat condition was met."}`;
         prompt.text += ""
-          + (game.user.isGM ? `<br><span class="qin-muted">Press End battle (GM controls, below) to finish.</span>` : "");
+          + (game.user.isGM ? `<br><span class="qin-muted">Press End battle (Battle controls, below) to finish.</span>` : "");
         break;
       }
       case "start":
