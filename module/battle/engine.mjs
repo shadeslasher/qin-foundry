@@ -794,6 +794,8 @@ function waterNear(s, u) {
 function forcedMarchCost(s, u) { return Math.max(0, (hasTactic(s, u, 'rapidAdvance') || pendingTactic(s, u, 'forcedMarch') ? 2 : 5) - SK.stat(s, u, 'forcedMarchCost')); }
 
 /** Enemy units this unit could attack right now. */
+/** Rapid Reload: the unit hasn't moved (or used its move) this turn, so reloading can take the place of the move. */
+function rapidReloadOk(u, ac) { return !!trait(u, 'rapid reload') && !!ac && ac.step === 'move' && !ac.movedThisActivation && !u.round.moved; }
 function attackTargets(s, u) {
   return liveUnits(s).filter(d => hostile(u, d) && visibleTo(s, d, alliance(u.side)) && rangeOk(s, u, d) && !SK.cantAttackReason(s, u, d));
 }
@@ -836,7 +838,7 @@ function actionMenu(s, u) {
   return {
     move: opts.blue.size + opts.red.size > 0,
     attack: canStillAct && !reloading && attackTargets(s, u).length > 0, reloading,
-    reload: reloading && !u.round.attacked,
+    reload: reloading && !u.round.attacked, rapidReload: reloading && !u.round.attacked && rapidReloadOk(u, ac),
     raiseFlag: canStillAct && pendingTactic(s, u, 'raiseFlag'),
     placeLadder: canStillAct && ladderTiles(s, u).length > 0,
     drop: !!carrying(u),
@@ -2794,10 +2796,16 @@ const ACTIONS = {
   },
   reload(s, actor, a) { // Reload trait: reloads the weapon; allowed after moving, ends the turn
     const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
-    const { u } = r;
+    const { u, act: ac } = r;
     if (!fx(u).reload) return err('Nothing to reload');
     if (u.round.attacked) return err('Already attacked this turn');
     delete fx(u).reload;
+    // Rapid Reload (David, 2026-11-30): reloading in place of the move, the unit can still attack this turn (not after moving)
+    if (rapidReloadOk(u, ac)) {
+      u.round.moved = true; u.round.cannotMove = true; ac.step = 'act'; ac.started = true; ac.rapidReloaded = true;
+      log(s, u.name + ' reloads quickly and can still attack.', { type: 'reload', unit: u.id, rapid: true });
+      return;
+    }
     log(s, u.name + ' reloads.', { type: 'reload', unit: u.id });
     finishActivation(s, u);
   },

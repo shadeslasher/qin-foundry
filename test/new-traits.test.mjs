@@ -648,3 +648,26 @@ test('Sharpened Weapons adds melee damage only, Fine Arrows ranged damage only (
   assert.strictEqual(R.damageValue(s, U, false), 8, 'melee: +2 from Sharpened Weapons+');
   assert.strictEqual(R.damageValue(s, U, true), 9, 'shooting: +3 from Fine Arrows++');
 });
+
+test('Rapid Reload: reloading in place of the move leaves the attack; after moving, reloading still ends the turn (David, 2026-11-30)', () => {
+  const run = (tt, moveFirst) => {
+    const s = setup(); plains(s);
+    s.library.unitTypes.push(unitType('xb', { weapon: 'ranged', rangeMax: 3 }), unitType('d'));
+    const a = add(s, { typeId: 'xb', side: 'player', owner: 'p1', x: 5, y: 7 }), d = add(s, { typeId: 'd', side: 'enemy', x: 5, y: 4 });
+    const A = R.unitById(s, a); A.traitTiers = tt; A.fx = { ...(A.fx || {}), reload: 'empty' };
+    must(R.act(s, HOST, { type: 'startBattle' })); dice([0, 0]); must(R.act(s, HOST, { type: 'startRound' }));
+    must(R.act(s, P1, { type: 'claim' })); must(R.act(s, P1, { type: 'begin', unitId: a }));
+    if (moveFirst) must(R.act(s, P1, { type: 'moveTo', unitId: a, x: 5, y: 6 }));
+    must(R.act(s, P1, { type: 'reload', unitId: a }));
+    return { s, a, d, ac: s.turn.activation };
+  };
+  let { s, a, d, ac } = run({ reload: 1, 'rapid reload': 1 }, false);
+  assert.ok(ac && ac.unitId === a && ac.step === 'act', 'still its turn');
+  assert.strictEqual(R.actionMenu(s, R.unitById(s, a)).attack, true);
+  dice([9, 0, 0, 0]); must(R.act(s, P1, { type: 'attack', unitId: a, targetId: d }));
+  assert.ok(R.unitById(s, d).men < 100);
+  ({ s, a, ac } = run({ reload: 1, 'rapid reload': 1 }, true));
+  assert.ok(!ac || ac.unitId !== a, 'after a move, reloading ends the turn');
+  ({ s, a, ac } = run({ reload: 1 }, false));
+  assert.ok(!ac || ac.unitId !== a, 'without Rapid Reload, reloading ends the turn');
+});

@@ -1286,9 +1286,11 @@ export function plans(s, unitId, opts = {}) {
     out.push({ actions, score: sc, state: f });
   };
   // reload first if the weapon needs it
+  let rapid = null; // Rapid Reload: reloading in place of the move; the attacks from where it stands are weighed below
   if (u0.fx && u0.fx.reload && !u0.round.attacked) {
     const f = fork(base); E.act(f, HOST, { type: 'reload', unitId });
     consider([{ type: 'reload', unitId }], f);
+    if (E.unitTrait(u0, 'rapid reload') && f.turn.activation && f.turn.activation.unitId === unitId && f.turn.activation.rapidReloaded) rapid = f;
   }
   // Medical Supplies: tending the wounded (it takes the turn) is one more plan, scored by the troops it brings back
   // against everything else the unit could do (David, 2026-11-11; was a set rule)
@@ -1324,6 +1326,7 @@ export function plans(s, unitId, opts = {}) {
       starts.push({ pre: [{ type: 'moveTo', unitId, x, y }], f });
     }
   }
+  if (rapid) starts.push({ pre: [{ type: 'reload', unitId }], f: rapid }); // Rapid Reload: reload, then shoot from here
   for (const { pre, f } of starts) {
     const u = E.unitById(f, unitId);
     if (!u || u.status !== 'active') { consider(pre, f); continue; }

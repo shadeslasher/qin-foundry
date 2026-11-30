@@ -625,7 +625,7 @@ function renderMenu(sub = null) {
     if (flags.extinguish) html += b("extinguish", "Extinguish", true, E.waterNear(current.s, current.u)
       ? "Put out a fire next to this unit, instead of attacking. Water is close by: no losses. Ends the turn."
       : "Put out a fire next to this unit, instead of attacking. It loses 11 minus a Yin/Yang roll in troops and as much morale (nothing with water next to it). Ends the turn.");
-    if (flags.reloading) html += b("reload", "Reload", flags.reload, "Reload the weapon (needed before it can attack again). Can follow a move; ends the turn.");
+    if (flags.reloading) html += flags.rapidReload ? b("reload", "Reload", flags.reload, "Rapid Reload: reload instead of moving, then attack this turn.") : b("reload", "Reload", flags.reload, "Reload the weapon (needed before it can attack again). Can follow a move; ends the turn.");
     else html += b("attack", "Attack", flags.attack, flags.attack ? "" : "No enemy in range");
     if (flags.outrider) html += b("outrider", "Ride on", true, "Outrider: instead of attacking, move a little further. Ends the turn after.");
     if (flags.duel) html += b("duel", "Duel", true, "Challenge an adjacent enemy officer to single combat (your action for the turn). Refusing costs his unit 15 morale.");

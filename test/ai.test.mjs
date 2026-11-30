@@ -581,3 +581,13 @@ test('AI: a Repeating unit with Suppressing Fire spends its second shot on a sec
   const a = AI.nextAction(s, ids[0], { level: 3 });
   assert.strictEqual(a.type, 'secondAttack'); assert.strictEqual(a.targetId, ids[3], 'shoots the other spears');
 });
+
+test('AI: a Rapid Reload unit reloads in place and shoots the same turn (David, 2026-11-30)', () => {
+  const xb = unitType('xb', { weapon: 'ranged', rangeMax: 3, damage: 6 }), foe = unitType('foe');
+  const { s, ids } = battle([xb, foe], [{ typeId: 'xb', side: 'enemy', x: 10, y: 5 }, { typeId: 'foe', side: 'player', owner: 'p1', x: 13, y: 5 }]);
+  const u = R.unitById(s, ids[0]); u.traitTiers = { reload: 1, 'rapid reload': 1 }; u.fx = { ...(u.fx || {}), reload: 'empty' };
+  must(R.act(s, P1, { type: 'begin', unitId: ids[1] })); must(R.act(s, P1, { type: 'endTurn', unitId: ids[1] }));
+  must(R.act(s, HOST, { type: 'begin', unitId: ids[0] }));
+  const best = AI.plans(s, ids[0], { level: 3 })[0];
+  assert.deepStrictEqual(best.actions.map(a => a.type).slice(0, 2), ['reload', 'attack'], 'chose ' + JSON.stringify(best.actions));
+});
