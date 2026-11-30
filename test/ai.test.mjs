@@ -547,3 +547,18 @@ test('AI: a melee unit out to defeat the enemy closes on far-off shooters instea
     assert.ok(mv && Math.abs(mv.x - 15) + Math.abs(mv.y - 5) < 12, 'level ' + level + ': moves toward the shooter, chose ' + JSON.stringify(best.actions));
   }
 });
+
+test('AI: cavalry follows up on a suppressed spear unit rather than an identical one that is not (David, 2026-11-29)', () => {
+  const cav = unitType('cav', { category: 'cavalry', move: 5, damage: 7 }), spear = unitType('spear', { damage: 5 });
+  const { s, ids } = battle([cav, spear], [
+    { typeId: 'cav', side: 'enemy', x: 10, y: 5 },
+    { typeId: 'spear', side: 'player', owner: 'p1', x: 13, y: 3 },
+    { typeId: 'spear', side: 'player', owner: 'p1', x: 13, y: 7 },
+  ]);
+  for (const id of [ids[1], ids[2]]) { const u = R.unitById(s, id); u.traitTiers = { 'anti-cavalry': 1, brace: 1, 'charge reflection': 1 }; }
+  const sup = R.unitById(s, ids[2]); sup.fx = { ...(sup.fx || {}), suppressed: true };
+  must(R.act(s, P1, { type: 'begin', unitId: ids[1] })); must(R.act(s, P1, { type: 'endTurn', unitId: ids[1] }));
+  must(R.act(s, HOST, { type: 'begin', unitId: ids[0] }));
+  const best = AI.plans(s, ids[0], { level: 3 })[0], at = best.actions.find(a => a.type === 'attack');
+  assert.ok(at && at.targetId === ids[2], 'attacks the suppressed spears, chose ' + JSON.stringify(best.actions));
+});

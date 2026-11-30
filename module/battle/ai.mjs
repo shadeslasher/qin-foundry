@@ -138,6 +138,7 @@ export const AI_WEIGHTS = Object.freeze({
   ground: 0.035, ring: 1, safe: 1, formation: 1,
   // danger
   pressure: 0.5, chaseTurn: 0.25,
+  followUp: 0.1, suppressAny: 0.03,
   // how much of the army goes to the objective squares
   objShare: 0.5,
   // the plan's parts
@@ -891,14 +892,25 @@ function traitPosition(s0, s1, u0, u1, P, S) {
   return lw * v;
 }
 
-/** Suppressing Fire on a unit whose stand (Hold, Brace, Anti-Cavalry, Charge Reflection) is in the way of a charge. */
+const standOf = (t) => (t.round && t.round.holding) || E.unitTrait(t, 'brace') || E.unitTrait(t, 'anti-cavalry') || E.unitTrait(t, 'charge reflection');
+/** Suppressing Fire on a unit whose stand (Hold, Brace, Anti-Cavalry, Charge Reflection) is in the way of a charge; on any other
+ *  unit, a little for each ally melee unit that can still reach it this round (Attack −1, defense −1, movement −2; David, 2026-11-29). */
 function suppressValue(s, att, target) {
   if (!E.unitTrait(att, 'suppressing fire')) return 0;
-  const stand = (target.round && target.round.holding) || E.unitTrait(target, 'brace') || E.unitTrait(target, 'anti-cavalry') || E.unitTrait(target, 'charge reflection');
-  if (!stand) return 0;
-  const cav = E.liveUnits(s).filter(o => E.alliance(o.side) === E.alliance(att.side) && !(o.round && o.round.activated)
-    && E.typeOf(s, o).category === 'cavalry' && E.typeOf(s, o).weapon !== 'ranged' && E.manhattan(o, target) <= E.movementOf(s, o) + 2);
+  const al = E.alliance(att.side), ready = (o) => E.alliance(o.side) === al && o.id !== att.id && !(o.round && o.round.activated) && E.typeOf(s, o).weapon !== 'ranged';
+  if (!standOf(target)) {
+    const melee = E.liveUnits(s).filter(o => ready(o) && E.manhattan(o, target) <= E.movementOf(s, o) + 1).length;
+    return (aw(att.side).suppressAny ?? AI_WEIGHTS.suppressAny) * worth(s, target) * Math.min(2, melee);
+  }
+  const cav = E.liveUnits(s).filter(o => ready(o) && E.typeOf(s, o).category === 'cavalry' && E.manhattan(o, target) <= E.movementOf(s, o) + 2);
   return cav.length ? 0.12 * worth(s, target) * Math.min(2, cav.length) : 0.04 * worth(s, target);
+}
+/** Following up on Suppressing Fire (David, 2026-11-29): a melee attack on a suppressed enemy, while it can't hold or brace and
+ *  fights at Attack −1 and defense −1. Worth more for cavalry against a unit whose stand would otherwise stop the charge. */
+function followUpValue(s, att, target) {
+  if (!target || !(target.fx && target.fx.suppressed) || E.typeOf(s, att).weapon === 'ranged') return 0;
+  const cav = E.typeOf(s, att).category === 'cavalry';
+  return (aw(att.side).followUp ?? AI_WEIGHTS.followUp) * worth(s, target) * (cav && standOf(target) ? 2 : 1);
 }
 
 /** Distance from p to the nearest of pts for this unit: along the real way in on siege maps, straight otherwise. */
@@ -1352,7 +1364,7 @@ export function plans(s, unitId, opts = {}) {
         return fw * v;
       };
       const scores = runs.map(g => { const u1 = E.unitById(g, unitId); return outcomeScore(base, g, side, S, M) + positionScore(base, g, u0, u1, side, P, S, M) + traitPosition(base, g, u0, u1, P, S) + threatOf(g, u1, side, P, areas, S, M) + pressureOf(g, u1, P) + pinScore(base, g, u0, u1, side, P, S, M) + fireGain(g); });
-      const sup = P.level >= 2 ? suppressValue(f, u, target) * [0, 0, 0.6, 0.85, 1, 1.1][P.level] : 0;
+      const sup = P.level >= 2 ? (suppressValue(f, u, target) + followUpValue(f, u, target)) * [0, 0, 0.6, 0.85, 1, 1.1][P.level] : 0;
       const team = runs.reduce((t, g) => t + teamScore(base, g, u0, E.unitById(g, unitId), S, P, act), 0) / runs.length;
       out.push({ actions: [...pre, act], score: scores.reduce((t, x) => t + x, 0) / scores.length + sup + team, state: runs[0] });
     }
