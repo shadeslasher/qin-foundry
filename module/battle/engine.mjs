@@ -1280,17 +1280,10 @@ function catapultShot(s, attacker, defender) {
   // every shot from a catapult (David, 2026-11-20); a Hybrid crew's melee blow at an adjacent enemy isn't a shot
   return onCatapult(s, attacker) && !(hybridOf(attacker) && manhattan(attacker, defender) === 1);
 }
-// Repeating (David, 2026-11-29; was one attack split into two half hits): the unit attacks twice, each attack doing half its final
-// casualties (rounded up). The second follows only if both units are still in the fight; it sets off no tactics of its own.
-function resolveAttack(s, attacker, defender, opts = {}) {
-  if (!opts.repeatShot && trait(attacker, 'repeating')) {
-    const r1 = resolveAttackOnce(s, attacker, defender, { ...opts, repeatShot: 1 });
-    if (!r1 || r1.cancelled || !alive(attacker) || !alive(defender)) return r1;
-    const r2 = resolveAttackOnce(s, attacker, defender, { ...opts, repeatShot: 2, noTactics: true });
-    return r2 ? { ...r2, killedBy: r2.killedBy || r1.killedBy, repeating: [r1, r2] } : r1;
-  }
-  return resolveAttackOnce(s, attacker, defender, opts);
-}
+// Repeating (David, 2026-11-29): the unit's attack action is two shots, each doing half its final casualties (rounded up). After
+// the first, it picks a second target in range, the same one or another, or skips (offerSecond, kind 'repeat'). Both come from
+// the same square and it reloads once. Other attacks it makes (free attacks from skills, striking back) are single and whole.
+function resolveAttack(s, attacker, defender, opts = {}) { return resolveAttackOnce(s, attacker, defender, opts); }
 function resolveAttackOnce(s, attacker, defender, opts) {
   const cat = catapultShot(s, attacker, defender), was = s.catapultShot;
   if (cat) { s.catapultShot = attacker.id; attacker._catShot = true; }
@@ -2746,7 +2739,8 @@ const ACTIONS = {
     settle(s);
     if (!alive(d)) { log(s, d.name + ' gave up before the attack landed.'); if (alive(u)) finishActivation(s, u); return; }
     ac.lastTargetId = d.id; // Hit and Fade rides away from this unit
-    const res = resolveAttack(s, u, d, { movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, d, s, u), ambush: !!u.hidden && !SK.flag(s, d, 'cantBeAmbushed') });
+    const rep = !!trait(u, 'repeating'); if (rep) ac.repeatPending = true;
+    const res = resolveAttack(s, u, d, { movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, d, s, u), ambush: !!u.hidden && !SK.flag(s, d, 'cantBeAmbushed'), ...(rep ? { repeatShot: 1 } : {}) });
     if (!alive(u)) return;
     if (SK.pendingChoice(s)) { ac.skillResume = true; return; } // a battlefield skill's follow-up waits for a choice; the turn ends after it
     // Clear a Path: destroying an enemy after moving lets the unit move and attack again
@@ -2771,6 +2765,7 @@ const ACTIONS = {
       if (target && alive(target)) {
         const res = resolveAttack(s, u, target, kind === 'phoenix'
           ? { phoenixWon: !!ac.second.won, movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, target, s, u) }
+          : kind === 'repeat' ? { repeatShot: 2, noTactics: true, movedThisActivation: ac.movedThisActivation, tilesMoved: 0 }
           : { second: true, movedThisActivation: ac.movedThisActivation, tilesMoved: chargeTiles(ac, target, s, u) });
         won = res.winner === 'attacker'; melee = !res.ranged;
       }
@@ -3076,6 +3071,11 @@ function endAfterAttack(s, u, ac) {
 /** After an attack: Dual Weapons (once), then Fury of a Phoenix (once a round). Sets up the 'second' step. */
 function offerSecond(s, u, ac, first, won, melee) {
   if (!alive(u)) return false;
+  if (ac.repeatPending) { // Repeating: the second shot, at any enemy in range (the first target again included)
+    ac.repeatPending = false;
+    const targets = attackTargets(s, u).map(o => o.id);
+    if (targets.length) { ac.step = 'second'; ac.second = { targets, kind: 'repeat', first: first && first.id }; log(s, u.name + ' may shoot again (Repeating).'); return true; }
+  }
   if (trait(u, 'dual weapons') && !ac.dualDone) {
     const targets = secondTargets(s, u, first);
     if (targets.length) { ac.step = 'second'; ac.second = { targets, kind: 'dual' }; log(s, u.name + ' may strike a second enemy.'); return true; }

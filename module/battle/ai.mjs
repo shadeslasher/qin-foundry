@@ -896,7 +896,7 @@ const standOf = (t) => (t.round && t.round.holding) || E.unitTrait(t, 'brace') |
 /** Suppressing Fire on a unit whose stand (Hold, Brace, Anti-Cavalry, Charge Reflection) is in the way of a charge; on any other
  *  unit, a little for each ally melee unit that can still reach it this round (Attack −1, defense −1, movement −2; David, 2026-11-29). */
 function suppressValue(s, att, target) {
-  if (!E.unitTrait(att, 'suppressing fire')) return 0;
+  if (!E.unitTrait(att, 'suppressing fire') || (target.fx && target.fx.suppressed)) return 0; // already suppressed: nothing more to gain
   const al = E.alliance(att.side), ready = (o) => E.alliance(o.side) === al && o.id !== att.id && !(o.round && o.round.activated) && E.typeOf(s, o).weapon !== 'ranged';
   if (!standOf(target)) {
     const melee = E.liveUnits(s).filter(o => ready(o) && E.manhattan(o, target) <= E.movementOf(s, o) + 1).length;
@@ -1223,7 +1223,7 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
 function finishPlayout(f, uid) {
   for (let guard = 0; guard < 4; guard++) {
     const ac = f.turn.activation; if (!ac || ac.unitId !== uid) return;
-    if (ac.step === 'second' && ac.second) { E.act(f, HOST, { type: 'secondAttack', unitId: uid, targetId: ac.second.targets[0] }); continue; }
+    if (ac.step === 'second' && ac.second) { const t = ac.second.kind === 'repeat' && ac.second.targets.includes(ac.second.first) ? ac.second.first : ac.second.targets[0]; E.act(f, HOST, { type: 'secondAttack', unitId: uid, targetId: t }); continue; }
     if (ac.step === 'reposition') { E.act(f, HOST, { type: 'reposition', unitId: uid }); continue; }
     E.act(f, HOST, { type: 'endTurn', unitId: uid }); return;
   }
@@ -1454,6 +1454,8 @@ export function nextAction(s, unitId, opts = {}) {
     for (const id of ids) {
       let v = 0; const n = Math.max(1, Math.min(4, P.samples));
       for (let i = 0; i < n; i++) { const f = fork(s); E.setRng(seeded(hashStr(unitId + id + i))); if (!E.act(f, HOST, { type: 'secondAttack', unitId, targetId: id }).ok) { v = -Infinity; break; } v += outcomeScore(s, f, side, S) + teamScore(s, f, u, E.unitById(f, unitId), S, P, { type: 'attack', targetId: id }); }
+      // Repeating: the second shot can go elsewhere; Suppressing Fire on a second enemy (not the one already suppressed) is worth it
+      if (ac.second.kind === 'repeat' && P.level >= 2) v += n * (suppressValue(s, u, E.unitById(s, id)) + followUpValue(s, u, E.unitById(s, id))) * [0, 0, 0.6, 0.85, 1, 1.1][P.level];
       if (v / n > bv) { bv = v / n; best = id; }
     }
     E.setRng(Math.random);

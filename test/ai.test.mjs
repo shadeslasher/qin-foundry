@@ -562,3 +562,22 @@ test('AI: cavalry follows up on a suppressed spear unit rather than an identical
   const best = AI.plans(s, ids[0], { level: 3 })[0], at = best.actions.find(a => a.type === 'attack');
   assert.ok(at && at.targetId === ids[2], 'attacks the suppressed spears, chose ' + JSON.stringify(best.actions));
 });
+
+test('AI: a Repeating unit with Suppressing Fire spends its second shot on a second braced enemy, not the one it just suppressed (David, 2026-11-30)', () => {
+  const xb = unitType('xb', { weapon: 'ranged', rangeMax: 3, damage: 3 }), cav = unitType('cav', { category: 'cavalry', move: 6 }), spear = unitType('spear');
+  const { s, ids } = battle([xb, cav, spear], [
+    { typeId: 'xb', side: 'enemy', x: 10, y: 5 },
+    { typeId: 'cav', side: 'enemy', x: 9, y: 2 },
+    { typeId: 'spear', side: 'player', owner: 'p1', x: 12, y: 4 },
+    { typeId: 'spear', side: 'player', owner: 'p1', x: 12, y: 6 },
+  ]);
+  R.unitById(s, ids[0]).traitTiers = { repeating: 1, 'suppressing fire': 1 };
+  for (const id of [ids[2], ids[3]]) R.unitById(s, id).traitTiers = { brace: 1, 'anti-cavalry': 1 };
+  must(R.act(s, P1, { type: 'begin', unitId: ids[2] })); must(R.act(s, P1, { type: 'endTurn', unitId: ids[2] }));
+  must(R.act(s, HOST, { type: 'begin', unitId: ids[0] }));
+  R.setRng(() => 0.99); must(R.act(s, HOST, { type: 'attack', unitId: ids[0], targetId: ids[2] }));
+  assert.ok(R.unitById(s, ids[2]).fx.suppressed, 'first shot suppressed');
+  assert.strictEqual(s.turn.activation.step, 'second');
+  const a = AI.nextAction(s, ids[0], { level: 3 });
+  assert.strictEqual(a.type, 'secondAttack'); assert.strictEqual(a.targetId, ids[3], 'shoots the other spears');
+});

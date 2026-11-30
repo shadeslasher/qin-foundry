@@ -117,19 +117,25 @@ test('Zealot: Command rolls +1/+2/+3 at 25 morale or less instead of the Demoral
   assert.strictEqual(part(rollOf(s, A, 'attacker', D), /^Zealot/), 0, 'only when low');
 });
 
-test('Repeating: two attacks, each doing half its final casualties (rounded up)', () => {
-  // attacker 9+2 = 11 vs 0: damage 6 + 11 = 17 - armor 3 = 14 casualties for a normal hit -> 7 per attack, twice
-  let { s, D, r } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 }));
-  const hits = s.log.filter(e => e.detail && e.detail.type === 'attack');
-  assert.strictEqual(hits.length, 2, 'two attacks');
+test('Repeating: two shots, each doing half its final casualties (rounded up); the second at any enemy in range, or skipped', () => {
+  // attacker 9+2 = 11 vs 0: damage 6 + 11 = 17 - armor 3 = 14 casualties for a normal hit -> 7 per shot
+  let { s, A, D, r } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 }));
   assert.strictEqual(r.casualtiesDefender, 7);
-  assert.strictEqual(D.men, 100 - 14);
-  // armor pen 2: 16 for a normal hit -> 8 + 8
-  ({ D } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 })));
-  assert.strictEqual(D.men, 100 - 16);
-  // odd casualties round up on each attack: armor 4 -> 13 -> 7 + 7
-  ({ D } = duel(unitType('a'), unitType('d', { armor: 4 }), [9, 0, 0, 0, 9, 0, 0, 0], traits({ repeating: 1 })));
-  assert.strictEqual(D.men, 100 - 14);
+  const ac = s.turn.activation;
+  assert.strictEqual(ac.step, 'second'); assert.strictEqual(ac.second.kind, 'repeat'); assert.ok(ac.second.targets.includes(D.id));
+  dice([9, 0, 0, 0]); must(R.act(s, P1, { type: 'secondAttack', unitId: A.id, targetId: D.id }));
+  assert.strictEqual(D.men, 100 - 14, 'both shots at the same enemy');
+  // the second shot at another enemy in range
+  ({ s, A, D } = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 }),
+    [{ type: unitType('e'), side: 'enemy', x: 6, y: 4 }]));
+  const other = s.units.find(u => u.typeId === 'e');
+  assert.ok(s.turn.activation.second.targets.includes(other.id));
+  dice([9, 0, 0, 0]); must(R.act(s, P1, { type: 'secondAttack', unitId: A.id, targetId: other.id }));
+  assert.ok(other.men < 100 && D.men < 100, 'one shot each');
+  // skipping: no second shot
+  ({ s, A, D } = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ repeating: 1 })));
+  must(R.act(s, P1, { type: 'secondAttack', unitId: A.id }));
+  assert.strictEqual(D.men, 100 - 7);
 });
 
 test('Trample: a winning charge against infantry costs the defender 5 more morale', () => {
@@ -263,9 +269,9 @@ test('Evasion: ignores 25/40/55% of melee casualties (EX 70%), pen included, rou
   // the attacker evades the melee strike back too: defender wins 9 vs 2 (attacker bonus): dmg 6 + 7 = 13 - 3 armor = 10 -> Evasion 25%: 7.5 -> 8
   ({ r } = duel(unitType('a'), unitType('d'), [0, 0, 9, 0], (a, d) => { a.traitTiers = { evasion: 1 }; }));
   assert.strictEqual(r.casualtiesAttacker, 8);
-  // Repeating: Evasion first (16 x 0.45 = 7.2 -> 8), then half of that on each of the two attacks (4 + 4)
-  let D2; ({ D: D2 } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0, 9, 0, 0, 0], (a, d) => { a.traitTiers = { repeating: 1 }; d.traitTiers = { evasion: 3 }; }));
-  assert.strictEqual(D2.men, 100 - 8);
+  // Repeating: Evasion first (16 x 0.45 = 7.2 -> 8), then half of that on a shot (4)
+  let D2; ({ D: D2 } = duel(unitType('a', { armorPen: 2 }), unitType('d'), [9, 0, 0, 0], (a, d) => { a.traitTiers = { repeating: 1 }; d.traitTiers = { evasion: 3 }; }));
+  assert.strictEqual(D2.men, 100 - 4);
 });
 
 test('Disciplined: no longer halves morale loss, and the engine adds nothing at battle start (the sheet sets the resting morale)', () => {

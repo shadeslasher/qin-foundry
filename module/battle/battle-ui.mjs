@@ -570,7 +570,7 @@ function renderMenu(sub = null) {
   const b = (act, label, enabled, tip = "", extra = "") =>
     `<button type="button" data-fe="${act}" ${enabled && !busy ? "" : "disabled"} ${tip ? `data-tooltip="${esc(tip)}"` : ""} ${extra}>${label}</button>`;
   let html = `<div class="qin-fe-title">${esc(u.name)}</div>`;
-  if (mode === "second") html += `<div class="qin-fe-hint">Dual Weapons: strike another enemy marked in red (Attack −2), or skip.</div>` + b("skipSecond", "Skip", true);
+  if (mode === "second") html += (current.s.turn?.activation?.second?.kind === "repeat" ? `<div class="qin-fe-hint">Repeating: shoot again at any enemy marked in red (the same one or another), or skip.</div>` : current.s.turn?.activation?.second?.kind === "phoenix" ? `<div class="qin-fe-hint">Fury of a Phoenix: strike an enemy marked in red again, or skip.</div>` : `<div class="qin-fe-hint">Dual Weapons: strike another enemy marked in red (Attack −2), or skip.</div>`) + b("skipSecond", "Skip", true);
   else if (mode === "skillPath" && pathDraw) {
     const n = pathDraw.path.length, ok = n && !SK.checkRidePath(current.s, current.u, pathDraw.path, pathDraw.max);
     html += `<div class="qin-fe-hint">${esc(officer?.skill?.name ?? "Skill")}: move the cursor to draw the path (${n}/${pathDraw.max} squares; it must end on an empty square). Right-click to cancel.</div>`;
