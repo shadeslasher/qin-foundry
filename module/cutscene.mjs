@@ -119,6 +119,16 @@ function css() {
   #qin-cutscene.full .bg { top: 0; height: 100vh; }
   #qin-cutscene .bg { position: absolute; left: 0; right: 0; top: 25vh; height: 50vh; background-size: cover; background-position: center; opacity: 0; transition: opacity .7s, top .7s cubic-bezier(.3,.7,.3,1), height .7s cubic-bezier(.3,.7,.3,1); z-index: 1; }
   #qin-cutscene.in .bg.on { opacity: 1; }
+  /* an image shown front and centre (David, 2026-12-01): everyone darkens, the picture sits in a gold frame */
+  #qin-cutscene .pic { position: absolute; left: 50%; top: 50vh; z-index: 6; transform: translate(-50%, -50%) scale(.94); opacity: 0; transition: opacity .5s, transform .5s cubic-bezier(.3,.7,.3,1);
+    padding: 8px; background: #1a1510; border: 2px solid #c9a85c; box-shadow: 0 10px 50px rgba(0,0,0,.9), 0 0 30px rgba(201,168,92,.25); pointer-events: none; }
+  #qin-cutscene .pic.on { opacity: 1; transform: translate(-50%, -50%); }
+  #qin-cutscene .pic img { display: block; max-width: 72vw; max-height: 46vh; width: auto; height: auto; }
+  #qin-cutscene.full .pic img { max-width: 84vw; max-height: 84vh; }
+  #qin-cutscene.showpic .of, #qin-cutscene.showpic .of.lit { filter: brightness(.16) saturate(.5); }
+  #qin-cutscene.showpic .nm { opacity: 0 !important; }
+  #qin-cutscene .bg { transition: opacity .7s, filter .5s, top .7s cubic-bezier(.3,.7,.3,1), height .7s cubic-bezier(.3,.7,.3,1); }
+  #qin-cutscene.showpic .bg { filter: brightness(.55); }
   #qin-cutscene .of { position: absolute; top: 26.5vh; height: 95.5vh; z-index: 3; transform: translateX(-50%); opacity: 0;
     transition: left .7s cubic-bezier(.3,.7,.3,1), transform .7s cubic-bezier(.3,.7,.3,1), opacity .6s, filter .35s; filter: brightness(.38) saturate(.6); pointer-events: none; }
   #qin-cutscene .of { width: max-content; max-width: none; }                /* never squeezed near the edge (5 officers) */
@@ -187,6 +197,15 @@ function css() {
   #qin-cs-ctl .sidesbtn.on { background: #c9a85c; color: #1a1612; } #qin-cs-ctl .sidesbtn.on small { color: #3a2f1c; }
   #qin-cs-ctl .bgctl { width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 1px solid rgba(201,168,92,.6); border-radius: 4px; cursor: pointer; }
   #qin-cs-ctl .bgctl:hover { background: rgba(201,168,92,.2); }
+  #qin-cs-ctl .bgctl.pic.on { border: 2px solid #e0c070; background: rgba(201,168,92,.28); }
+  #qin-cs-ctl .bgctl.pic.over { outline: 2px dashed #e0c070; }
+  #qin-cs-ctl .bgctl.pic i { background-size: contain; background-repeat: no-repeat; }
+  #qin-cs-img { position: fixed; z-index: 100; width: 300px; padding: 12px; background: #1d1a16; border: 1px solid #c9a85c; border-radius: 6px; color: #e8d9b0; font-size: 13px; box-shadow: 0 8px 30px #000; }
+  #qin-cs-img .drop { margin: 10px 0; height: 110px; border: 2px dashed #c9a85c; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(201,168,92,.08); text-align: center; }
+  #qin-cs-img .drop.over { background: rgba(201,168,92,.25); } #qin-cs-img .drop i { font-size: 22px; } #qin-cs-img .drop small { opacity: .7; }
+  #qin-cs-img .row { display: flex; gap: 8px; } #qin-cs-img .row span { flex: 1; text-align: center; border: 1px solid #c9a85c; border-radius: 4px; padding: 6px 2px; cursor: pointer; }
+  #qin-cs-img .row span:hover { background: rgba(201,168,92,.2); } #qin-cs-img .row span.red { border-color: #a33; } #qin-cs-img .row span.off { opacity: .4; pointer-events: none; }
+  #qin-cs-img .x { position: absolute; right: 8px; top: 6px; cursor: pointer; opacity: .7; }
   #qin-cs-ctl .bgctl i { width: 64px; height: 36px; border-radius: 3px; background: center/cover #222; border: 1px solid rgba(201,168,92,.4); }
   #qin-cs-ctl .bgctl i.none { background: repeating-linear-gradient(45deg, #2b2a27 0 6px, #232220 6px 12px); }
   #qin-cs-ctl .muctl { width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid #7a5a9a; border-radius: 4px; cursor: pointer; background: rgba(122,90,154,.18); }
@@ -362,6 +381,18 @@ function render() {
     } else if (url) { bgEl.style.backgroundImage = url; bgEl.classList.add("on"); }
     else bgEl.classList.remove("on");                                         // to Empty: fade out (the picture stays until it's invisible)
   }
+  // the shown image (David, 2026-12-01)
+  root.classList.toggle("showpic", !!st.img?.src);
+  { let pic = root.querySelector(".pic:not(.leaving)"), src = st.img?.src ? route(st.img.src) : "";
+    if ((pic?.dataset.src ?? "") !== src) {
+      if (pic) { pic.classList.add("leaving"); pic.classList.remove("on"); const old = pic; setTimeout(() => old.remove(), 550); }
+      if (src) {
+        pic = Object.assign(document.createElement("div"), { className: "pic" }); pic.dataset.src = src;
+        const im = Object.assign(document.createElement("img"), { alt: "", draggable: false }); im.src = src; pic.appendChild(im);
+        root.appendChild(pic); void pic.offsetWidth; setTimeout(() => pic.classList.add("on"), 30);
+      }
+    }
+  }
   const cast = st.cast ?? [], n = cast.length;
   const lit = litOf(st);
   for (const [key, el] of shown) if (!cast.some(c => c.key === key)) {          // left the scene
@@ -401,7 +432,7 @@ function render() {
 /** A player sees an officer's name only if he knows him (his Officers window) or the GM revealed him in this scene. */
 const knows = (st, c) => game.user.isGM || (st.revealed ?? []).includes(c.key) || userKnows(c.uuid);
 function teardown() {
-  ctl?.remove(); ctl = null;
+  ctl?.remove(); ctl = null; ImgPicker.close();
   if (run) { run = null; Builder.refresh(); } StepBar.render();
   if (!root || ending) return;
   const r = root; root = null; shown = new Map(); names = new Map();
@@ -470,6 +501,7 @@ export function stepLabel(s) {
     case "sides": return s.on ? "Officers to the sides" : "Officers back to their places";
     case "bg": return `Background: ${s.name || "Empty"}`;
     case "full": return s.on ? "Full screen (no black bars)" : "Black bars back";
+    case "img": return s.src ? `Show image: ${s.name || imgName(s.src)}` : "Hide image";
     case "music": return musicStepLabel(s, trackName);
     default: return "?";
   }
@@ -496,6 +528,7 @@ async function applyStep(s) {
     case "sides": return patch(st => { st.sides = !!s.on; });
     case "bg": return patch(st => { st.bg = s.key || null; });
     case "full": return patch(st => { st.full = !!s.on; });
+    case "img": return patch(st => { st.img = s.src ? { src: s.src, name: s.name || imgName(s.src) } : null; });
     // music (David, 2026-11-29): the table's one music channel, the same track the Music pill shows
     case "music": return setMusic(s.key || null, { fade: s.fade ?? 2, by: "cutscene", mode: "loop" });
   }
@@ -646,6 +679,7 @@ function renderControls(st) {
          <div class="sidesbtn ${st.sides ? "on" : ""}" data-a="sides" title="Move everyone to the edges, to show what's in the middle of the screen (again: back to their places)"><span><i class="fa-solid fa-arrows-left-right-to-line"></i> Sides</span><small>${st.sides ? "on" : "off"}</small></div>
          <div class="sidesbtn ${st.full ? "on" : ""}" data-a="full" title="Full screen: the black bars slide away and the background fills the screen (again: the bars come back)"><span><i class="fa-solid fa-expand"></i> Full</span><small>${st.full ? "on" : "off"}</small></div>
          ${(() => { const b = BACKGROUNDS.find(x => x.key === st.bg); return `<div class="bgctl" data-a="bg" title="Change the background; it fades over for everyone (${esc(b?.name ?? "Empty")} now)"><i class="${b ? "" : "none"}" style="${b ? `background-image:url('${esc(route(b.thumb ?? b.src))}')` : ""}"></i><small>${esc(b?.name ?? "Background")}</small></div>`; })()}
+         ${(() => { const im = st.img?.src; return `<div class="bgctl pic ${im ? "on" : ""}" data-a="img" title="Show an image front and centre; everyone darkens (drag an image onto this button, or click for more)"><i class="${im ? "" : "none"}" style="${im ? `background-image:url('${esc(route(im))}')` : ""}"></i><small>${im ? "Image · on" : "Image"}</small></div>`; })()}
          ${(() => { const m = musicState(), t = TRACKS.find(x => x.key === m.key); return TRACKS.length ? `<div class="muctl" data-a="music" title="Change the music; it fades over for everyone (${esc(t ? trackName(t.key) : "no music")} now)"><span>♪</span><small>${esc(t ? (t.en || t.name) : "No music")}</small></div>` : ""; })()}
          <div class="end" data-a="end"><span><i class="fa-solid fa-stop"></i> End scene</span></div>`);
   for (const card of ctl.querySelectorAll(".card")) {
@@ -665,6 +699,8 @@ function renderControls(st) {
   on("sides", () => live({ t: "sides", on: !st.sides }));
   on("full", () => live({ t: "full", on: !st.full }));
   on("music", () => MusicLibrary.pick(musicState().key ?? null, (key, fade) => { if ((key || null) === (musicState().key || null)) return; live({ t: "music", key: key || null, name: key ? trackName(key) : "", fade }); }));
+  { const ib = ctl.querySelector('[data-a="img"]');
+    if (ib) { ib.onclick = () => ImgPicker.open(ib); dropTarget(ib, (src, name) => live({ t: "img", src, name })); } }
   on("bg", () => BgPicker.open(st.bg ?? "", (key) => { if ((key || null) === (state().bg || null)) return; live({ t: "bg", key: key || null, name: BACKGROUNDS.find(b => b.key === key)?.name ?? "Empty" }); }));
   const add = ctl.querySelector(".add"), inp = add?.querySelector("input");
   if (!add) return;
@@ -776,6 +812,67 @@ const Builder = {
 /* ------------------------------------------------------------------ GM: the background selector (David, 2026-11-15) */
 // A window of picture cards: Empty first, then the registered backgrounds grouped by their group, with a search box and
 // group chips. Click a card and press "Use background", or double-click a card. Esc or × cancels.
+/* ------------------------------------------------------------------ GM: an image shown in the scene (David, 2026-12-01) */
+const IMG_DIR = () => `worlds/${game.world.id}/cutscene-images`;
+const IMG_RE = /\.(png|jpe?g|webp|gif|avif|svg|bmp)$/i;
+const imgName = (src) => decodeURIComponent(String(src ?? "").split("/").pop().split("?")[0]).replace(/\.[^.]+$/, "");
+const FP = () => foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+/** Saves an image from the GM's computer into the world's cutscene-images folder; returns its path. */
+async function uploadImage(file) {
+  if (!file?.type?.startsWith("image/") && !IMG_RE.test(file?.name ?? "")) { ui.notifications.warn(`${file?.name ?? "That"} isn't an image.`); return null; }
+  const fp = FP(), dir = IMG_DIR();
+  try { await fp.createDirectory("data", dir); } catch { /* already there */ }
+  const safe = file.name.replace(/[^\w.\- ]+/g, "_");
+  const r = await fp.upload("data", dir, new File([file], safe, { type: file.type }), {}, { notify: false }).catch(e => { console.warn("Qin | cutscene image upload", e); return null; });
+  const path = r?.path ?? (r?.status === "success" ? `${dir}/${safe}` : null);
+  if (!path) ui.notifications.error(`Couldn't upload ${file.name}.`);
+  return path;
+}
+/** An image dropped from the computer (uploaded), or from Foundry (a tile, a file path, a link). */
+async function imageFromDrop(e) {
+  const f = [...(e.dataTransfer?.files ?? [])].find(x => x.type.startsWith("image/") || IMG_RE.test(x.name));
+  if (f) { const path = await uploadImage(f); return path ? { src: path, name: imgName(f.name) } : null; }
+  let txt = e.dataTransfer?.getData("text/plain") || e.dataTransfer?.getData("text/uri-list") || "";
+  try { const d = JSON.parse(txt); txt = d?.texture?.src ?? d?.src ?? d?.img ?? d?.path ?? ""; } catch { /* plain text */ }
+  txt = String(txt).trim();
+  if (txt && IMG_RE.test(txt.split("?")[0])) return { src: txt, name: imgName(txt) };
+  ui.notifications.warn("Drop an image file (png, jpg, webp…).");
+  return null;
+}
+function dropTarget(el, done) {
+  el.ondragover = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.add("over"); };
+  el.ondragleave = () => el.classList.remove("over");
+  el.ondrop = async (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove("over"); const im = await imageFromDrop(e); if (im) done(im.src, im.name); };
+}
+const ImgPicker = {
+  el: null,
+  open(anchor) {
+    css();
+    if (this.el?.style.display === "block") return this.close();
+    this.el ??= Object.assign(document.createElement("div"), { id: "qin-cs-img", className: "qin-cs-panel" });
+    if (!this.el.isConnected) document.body.appendChild(this.el);
+    const show = (src, name) => { this.close(); live({ t: "img", src, name }); };
+    const on = !!state().img?.src;
+    this.el.innerHTML = `<span class="x" title="Close"><i class="fa-solid fa-xmark"></i></span><b style="font-size:15px">Show an image</b>
+      <div class="drop"><i class="fa-solid fa-file-arrow-down"></i>Drag an image here<small>(or onto the Image button)</small></div>
+      <div class="row"><span data-a="up" title="Pick an image on your computer; it's saved in the world's cutscene-images folder">Upload…</span><span data-a="browse" title="Pick an image already in Foundry">Browse files…</span><span data-a="hide" class="red ${on ? "" : "off"}">Hide image</span></div>`;
+    this.el.querySelector(".x").onclick = () => this.close();
+    dropTarget(this.el.querySelector(".drop"), show);
+    this.el.querySelector('[data-a="up"]').onclick = () => {
+      const inp = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
+      inp.onchange = async () => { const f = inp.files?.[0]; if (!f) return; const path = await uploadImage(f); if (path) show(path, imgName(f.name)); };
+      inp.click();
+    };
+    this.el.querySelector('[data-a="browse"]').onclick = () => { const fp = FP(); new fp({ type: "image", current: state().img?.src ?? IMG_DIR(), callback: (path) => show(path, imgName(path)) }).render(true); };
+    this.el.querySelector('[data-a="hide"]').onclick = () => { this.close(); live({ t: "img", src: null }); };
+    this.el.style.display = "block";
+    const r = anchor.getBoundingClientRect();
+    this.el.style.left = `${Math.max(8, Math.min(window.innerWidth - 308, r.left + r.width / 2 - 150))}px`;
+    this.el.style.bottom = `${window.innerHeight - r.top + 8}px`;
+  },
+  close() { if (this.el) this.el.style.display = "none"; },
+};
+
 const BgPicker = {
   el: null, cur: "", done: null, q: "", grp: "",
   open(cur, done) {
