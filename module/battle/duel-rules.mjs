@@ -31,7 +31,7 @@ export const OLD_GROUND = { street: "town", farmland: "plains", tallgrass: "plai
 // overlays decide first (a camp on plains is a camp), then the terrain
 const BY_OVERLAY = [
   [["fort", "small-fort"], "fort"],
-  [["camp", "camp-stakes", "camp-palisade", "camp-wall", "camp-gate", "command-tent", "supply-depot"], "camp"],
+  [["camp", "camp-stakes", "camp-palisade", "camp-wall", "camp-gate", "command-tent", "supply-depot", "supply-depot-large"], "camp"],
   [["city-gate"], "gate"],
   [["city-wall", "fortress-tower"], "wall"],
   [["town-hall", "farmhouse", "ruins"], "town"],

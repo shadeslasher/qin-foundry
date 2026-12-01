@@ -243,6 +243,9 @@ function igniteTile(s, x, y, why) {
   if (sg.fires[k]) return false;
   sg.fires[k] = { left: info.burnTime };
   log(s, (why ? why + ': ' : '') + 'the ' + info.name.toLowerCase() + ' at ' + k + ' catches fire (burns for ' + info.burnTime + ' round' + (info.burnTime === 1 ? '' : 's') + ').', { type: 'setFire', x, y });
+  // one store: fire on any square of a large supply depot takes all of it
+  if (overlaysAt(s, x, y).includes('supply-depot-large'))
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (overlaysAt(s, x + dx, y + dy).includes('supply-depot-large')) igniteTile(s, x + dx, y + dy, 'The stores burn');
   return true;
 }
 const ALL8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -2057,9 +2060,11 @@ function finishActivation(s, u, opts) {
   if (tr && (tr.moraleTurn || tr.healthTurn)) {
     const burning = !!(s.siege && s.siege.fires && s.siege.fires[u.x + ',' + u.y]);
     if (tr.moraleTurn) u.morale = clamp(u.morale + (tr.moraleTurn < 0 && burning ? Math.min(0, tr.moraleTurn + SK.stat(s, u, 'fireLossLess')) : tr.moraleTurn), 0, 100);
-    if (tr.healthTurn) u.men = Math.max(0, u.men - colossalCap(u, Math.round(-tr.healthTurn * (burning ? 1 + SK.stat(s, u, 'fireCasualties') / 100 : 1))));
+    let healed = 0;
+    if (tr.healthTurn > 0 && !burning) { const before = u.men; u.men = Math.min(u.maxMen || u.men, u.men + tr.healthTurn); healed = u.men - before; } // supply depots: slow healing, never past full
+    else if (tr.healthTurn < 0) u.men = Math.max(0, u.men - colossalCap(u, Math.round(-tr.healthTurn * (burning ? 1 + SK.stat(s, u, 'fireCasualties') / 100 : 1))));
     log(s, u.name + ' ends its turn on ' + tr.names.join(', ') + ':' + (tr.moraleTurn ? ' ' + (tr.moraleTurn > 0 ? '+' : '') + tr.moraleTurn + ' morale' : '') +
-      (tr.healthTurn ? ' ' + tr.healthTurn + ' troops' : '') + '.');
+      (tr.healthTurn < 0 ? ' ' + tr.healthTurn + ' troops' : healed ? ' +' + healed + ' troops' : '') + '.');
   }
   rallyingBanner(s, u);
   if (alive(u)) {
