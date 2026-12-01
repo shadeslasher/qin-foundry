@@ -926,39 +926,65 @@ function sightBlocks(s, x, y, fromWall = false) {
 }
 /** Units in this square are out of sight except to enemies right next to them. */
 function sightCover(s, x, y) { const t = sightTile(s, x, y); return !!t && (t.terrain === 'forest' || t.terrain === 'mountain'); }
-const LOSC = new WeakMap(); // clear lines between squares, per map, while the same gates and burnt squares stand
-function lineClear(s, ax, ay, bx, by) {
-  const fromWall = isWallTop(s, ax, ay);
-  const sg = s.siege, dyn = sg ? (sg.gates || []).map(g => g.state).join(',') + '|' + Object.keys(sg.burnt || {}).join(';') : '';
-  let c = LOSC.get(s.map.tiles); if (!c || c.dyn !== dyn) { c = { dyn, m: new Map() }; LOSC.set(s.map.tiles, c); }
-  const k = ax + ',' + ay + '>' + bx + ',' + by; // directed: a viewer on the wall sees past it, one below doesn't
-  let r = c.m.get(k); if (r !== undefined) return r;
-  r = true;
-  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 16;
-  for (let i = 1; i < n && r; i++) {
-    const px = ax + 0.5 + (bx - ax) * i / n, py = ay + 0.5 + (by - ay) * i / n, cx = Math.floor(px), cy = Math.floor(py);
-    if ((cx === ax && cy === ay) || (cx === bx && cy === by)) continue;
-    const fx = px - cx, fy = py - cy;
-    if (Math.min(fx, 1 - fx, fy, 1 - fy) < 0.02) continue; // a line grazing a corner isn't stopped by it
-    if (sightBlocks(s, cx, cy, fromWall)) r = false;
+// Sight from one square to every square of the map, worked out once per square and map (and while the same gates and
+// burnt squares stand), then shared by every state and every AI look-ahead: a viewer moving only costs its own square.
+const SIGHT = new WeakMap();
+function sightDyn(s) { const sg = s.siege; return sg ? (sg.gates || []).map(g => g.state).join(',') + '|' + Object.keys(sg.burnt || {}).join(';') : ''; }
+/** Is the straight line between the two squares' centres clear? Walks the squares it crosses (a line grazing a corner isn't stopped). */
+function lineClearRaw(s, ax, ay, bx, by, fromWall) {
+  const dx = bx - ax, dy = by - ay, n = Math.max(Math.abs(dx), Math.abs(dy));
+  if (n <= 1) return true;
+  let x = ax, y = ay;
+  const sx = Math.sign(dx), sy = Math.sign(dy), tdx = dx ? Math.abs(1 / dx) : Infinity, tdy = dy ? Math.abs(1 / dy) : Infinity;
+  let tx = dx ? 0.5 * tdx : Infinity, ty = dy ? 0.5 * tdy : Infinity;
+  for (;;) {
+    if (Math.abs(tx - ty) < 1e-9) { tx += tdx; ty += tdy; x += sx; y += sy; }  // through a corner exactly: grazes both sides
+    else if (tx < ty) { tx += tdx; x += sx; } else { ty += tdy; y += sy; }
+    if (x === bx && y === by) return true;
+    if (sightBlocks(s, x, y, fromWall)) return false;
   }
-  c.m.set(k, r); return r;
+}
+function sightFrom(s, vx, vy) {
+  const dyn = sightDyn(s);
+  let c = SIGHT.get(s.map.tiles); if (!c || c.dyn !== dyn) { c = { dyn, m: new Map() }; SIGHT.set(s.map.tiles, c); }
+  const key = vx * 4096 + vy; let a = c.m.get(key); if (a) return a;
+  a = { vx, vy, fromWall: isWallTop(s, vx, vy), v: new Uint8Array(s.map.cols * s.map.rows) }; // 0 = not worked out yet, 1 = clear, 2 = blocked
+  c.m.set(key, a); return a;
+}
+/** Clear line from the viewer square to square index i (worked out on first ask, then remembered). */
+function sightAt(s, a, i) {
+  let r = a.v[i]; if (r) return r === 1;
+  const C = s.map.cols; r = lineClearRaw(s, a.vx, a.vy, i % C, (i / C) | 0, a.fromWall) ? 1 : 2; a.v[i] = r; return r === 1;
+}
+function lineClear(s, ax, ay, bx, by) {
+  if (!(s.map.cols > 0) || !inBounds(s, ax, ay) || !inBounds(s, bx, by)) return lineClearRaw(s, ax, ay, bx, by, isWallTop(s, ax, ay));
+  return sightAt(s, sightFrom(s, ax, ay), by * s.map.cols + bx);
 }
 const FOGU = new WeakMap(); // what each side sees, per state, while nobody has moved
-function fogSees(s, al, x, y) {
+function fogGrid(s, al) {
   const viewers = liveUnits(s).filter(v => Number.isFinite(v.x) && stealthFriends(alliance(v.side), al));
-  const sig = viewers.map(v => v.id + '@' + v.x + ',' + v.y).join(';');
-  let c = FOGU.get(s); if (!c || c.sig !== sig || c.al !== al) { c = { sig, al, m: new Map() }; FOGU.set(s, c); }
-  const k = x + ',' + y; let r = c.m.get(k); if (r !== undefined) return r;
-  const cover = sightCover(s, x, y);
-  r = viewers.some(v => (v.x === x && v.y === y) || (cover ? manhattan(v, { x, y }) <= (trait(v, 'scouts') ? 3 : 1) : lineClear(s, v.x, v.y, x, y)));
-  c.m.set(k, r); return r;
+  const sig = al + '|' + sightDyn(s) + '|' + viewers.map(v => v.x + ',' + v.y + (trait(v, 'scouts') ? 's' : '')).join(';');
+  let c = FOGU.get(s); if (c && c.sig === sig) return c.g;
+  const C = s.map.cols, R = s.map.rows, g = new Uint8Array(C * R);
+  for (const v of viewers) { if (!inBounds(s, v.x, v.y)) continue; const a = sightFrom(s, v.x, v.y); for (let i = 0; i < g.length; i++) if (!g[i] && sightAt(s, a, i)) g[i] = 1; g[v.y * C + v.x] = 1; }
+  // units in forest or mountains: only seen from next to them (Scouts: within 3)
+  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (sightCover(s, x, y))
+    g[y * C + x] = viewers.some(v => (v.x === x && v.y === y) || manhattan(v, { x, y }) <= (trait(v, 'scouts') ? 3 : 1)) ? 1 : 0;
+  FOGU.set(s, { sig, g }); return g;
+}
+function fogSees(s, al, x, y) {
+  if (!(s.map.cols > 0) || !inBounds(s, x, y)) return false;
+  // one square at a time (the AI asks about a few squares in very many look-ahead states): each viewer's sight map is shared
+  const viewers = liveUnits(s).filter(v => Number.isFinite(v.x) && stealthFriends(alliance(v.side), al) && inBounds(s, v.x, v.y)), i = y * s.map.cols + x;
+  if (sightCover(s, x, y)) return viewers.some(v => (v.x === x && v.y === y) || manhattan(v, { x, y }) <= (trait(v, 'scouts') ? 3 : 1));
+  return viewers.some(v => (v.x === x && v.y === y) || sightAt(s, sightFrom(s, v.x, v.y), i));
 }
 /** Every square this alliance can see right now (for drawing the fog): a Set of "x,y". */
 function fogSquares(s, al) {
   const out = new Set();
   if (!s.map || !(s.map.cols > 0)) return out;
-  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (!fogOn(s) || fogSees(s, al, x, y)) out.add(x + ',' + y);
+  const g = fogOn(s) ? fogGrid(s, al) : null;
+  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (!g || g[y * s.map.cols + x]) out.add(x + ',' + y);
   return out;
 }
 /** Sides that share sight and don't reveal each other: the same side, or Player with Ally. */
@@ -2061,10 +2087,12 @@ function finishActivation(s, u, opts) {
     const burning = !!(s.siege && s.siege.fires && s.siege.fires[u.x + ',' + u.y]);
     if (tr.moraleTurn) u.morale = clamp(u.morale + (tr.moraleTurn < 0 && burning ? Math.min(0, tr.moraleTurn + SK.stat(s, u, 'fireLossLess')) : tr.moraleTurn), 0, 100);
     let healed = 0;
-    if (tr.healthTurn > 0 && !burning) { const before = u.men; u.men = Math.min(u.maxMen || u.men, u.men + tr.healthTurn); healed = u.men - before; } // supply depots: slow healing, never past full
-    else if (tr.healthTurn < 0) u.men = Math.max(0, u.men - colossalCap(u, Math.round(-tr.healthTurn * (burning ? 1 + SK.stat(s, u, 'fireCasualties') / 100 : 1))));
+    // a burning square burns at the fire's full rate: a depot's healing doesn't soften it (2026-11-30)
+    const hTurn = burning ? Math.min(tr.healthTurn, (data.MAP_OVERLAYS.fire && data.MAP_OVERLAYS.fire.healthTurn) || tr.healthTurn) : tr.healthTurn;
+    if (hTurn > 0) { const before = u.men; u.men = Math.min(u.maxMen || u.men, u.men + hTurn); healed = u.men - before; } // supply depots: slow healing, never past full
+    else if (hTurn < 0) u.men = Math.max(0, u.men - colossalCap(u, Math.round(-hTurn * (burning ? 1 + SK.stat(s, u, 'fireCasualties') / 100 : 1))));
     log(s, u.name + ' ends its turn on ' + tr.names.join(', ') + ':' + (tr.moraleTurn ? ' ' + (tr.moraleTurn > 0 ? '+' : '') + tr.moraleTurn + ' morale' : '') +
-      (tr.healthTurn < 0 ? ' ' + tr.healthTurn + ' troops' : healed ? ' +' + healed + ' troops' : '') + '.');
+      (hTurn < 0 ? ' ' + hTurn + ' troops' : healed ? ' +' + healed + ' troops' : '') + '.');
   }
   rallyingBanner(s, u);
   if (alive(u)) {

@@ -11,36 +11,39 @@ import { FLAG, encodeBattleMap, decodeTiles } from "./battlemap.mjs";
 import { getBattle } from "./adapter.mjs";
 import { MAP_TERRAIN, MAP_OVERLAYS } from "./engine-data.mjs";
 
-let renderer = null, worker = null, seq = 0;
+let renderer = null, seq = 0;
 const pending = new Map();
 
 /** A module hands over the map generator. */
 export function registerMapRenderer(r) {
   if (!r?.workerUrl) return console.warn("Qin | registerMapRenderer needs { workerUrl }");
   renderer = r;
-  worker?.terminate(); worker = null;
+  for (const k of Object.keys(workers)) { workers[k]?.terminate(); workers[k] = null; }
   console.log("Qin | map generator registered", r.workerUrl);
   game.qin?.refreshBattlePanel?.();
 }
 export const hasMapRenderer = () => !!renderer;
 
-function work(msg) {
+// Two workers: one for map drawing, one in the background for the fog's tree-and-rock map (so a big map's fog
+// preparation never holds up a redraw).
+const workers = { main: null, fog: null };
+function work(msg, lane = "main") {
   if (!renderer) return Promise.reject(new Error("No map generator is installed (it comes with the Three Kingdoms module)."));
-  if (!worker) {
+  if (!workers[lane]) {
     const url = foundry.utils.getRoute?.(renderer.workerUrl) ?? renderer.workerUrl;
-    worker = new Worker(url);
-    worker.onmessage = (ev) => {
+    const w = workers[lane] = new Worker(url);
+    w.onmessage = (ev) => {
       const p = pending.get(ev.data?.id); if (!p) return;
       pending.delete(ev.data.id);
       ev.data.ok ? p.res(ev.data) : p.rej(new Error(ev.data.error || "The map couldn't be drawn."));
     };
-    worker.onerror = (ev) => {
-      for (const p of pending.values()) p.rej(new Error(ev.message || "The map generator stopped."));
-      pending.clear(); worker?.terminate(); worker = null;
+    w.onerror = (ev) => {
+      for (const [id, p] of pending) if (p.lane === lane) { p.rej(new Error(ev.message || "The map generator stopped.")); pending.delete(id); }
+      w.terminate(); workers[lane] = null;
     };
   }
   const id = ++seq;
-  return new Promise((res, rej) => { pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }); });
+  return new Promise((res, rej) => { pending.set(id, { res, rej, lane }); workers[lane].postMessage({ ...msg, id }); });
 }
 
 export const mapFlag = (scene) => scene?.getFlag?.(SYSTEM_ID, FLAG) ?? null;
@@ -368,7 +371,7 @@ const ownerMemo = new Map();
 export async function fogOwners(scene, sub = 16) {
   const flag = mapFlag(scene);
   if (!renderer || !flag?.layoutCode) return null;
-  const shown = battleEdits(scene), key = flag.layoutCode + "|" + JSON.stringify(shown) + "|" + sub;
+  const shown = battleEdits(scene).filter(e => e.terrain), key = flag.layoutCode + "|" + JSON.stringify(shown) + "|" + sub; // only burnt ground changes which trees spill where; flames and gates don't
   const memo = ownerMemo.get(scene.id); if (memo?.key === key) return memo.value;
   const tiles = tilesOf(scene), cols = flag.cols, rows = flag.rows;
   const burnt = new Map(shown.filter(e => e.terrain).map(e => [e.x + "," + e.y, e.terrain]));
@@ -383,7 +386,7 @@ export async function fogOwners(scene, sub = 16) {
     const look = { blend: flag.blend ?? 50, vignette: flag.vignette ?? true, image: true, type: "image/png" };
     const cleared = [];
     for (let k = 0; k < cover.length; k++) if (cover[k]) cleared.push({ x: k % cols, y: (k / cols) | 0, terrain: "plains" });
-    const [a, b] = await Promise.all([work({ code: flag.layoutCode, edits: shown, px: sub, ...look }), work({ code: flag.layoutCode, edits: [...shown, ...cleared], px: sub, ...look })]);
+    const [a, b] = await Promise.all([work({ code: flag.layoutCode, edits: shown, px: sub, ...look }, "fog"), work({ code: flag.layoutCode, edits: [...shown, ...cleared], px: sub, ...look }, "fog")]);
     const pix = async (blob) => { const bm = await createImageBitmap(blob), c = new OffscreenCanvas(W, H), g = c.getContext("2d"); g.drawImage(bm, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };
     const [A, B] = await Promise.all([pix(a.blob), pix(b.blob)]);
     for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {

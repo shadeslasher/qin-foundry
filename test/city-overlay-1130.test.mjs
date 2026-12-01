@@ -46,5 +46,5 @@ test('supply depots heal slowly, never past full, and not while burning', () => 
   assert.strictEqual(tr.fireRes, 1);
   R._finishActivation(s, u); assert.strictEqual(u.men, 93);
   u.men = 99; R._finishActivation(s, u); assert.strictEqual(u.men, 100, 'never past full');
-  s.siege = s.siege || {}; s.siege.fires = { '4,1': { left: 2 } }; u.men = 90; R._finishActivation(s, u); assert.ok(u.men <= 90, 'no healing while it burns');
+  s.siege = s.siege || {}; s.siege.fires = { '4,1': { left: 2 } }; u.men = 90; R._finishActivation(s, u); assert.strictEqual(u.men, 80, 'a burning depot burns at the full -10, no healing');
 });
