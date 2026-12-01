@@ -193,6 +193,16 @@ const overlaysAt = (s, x, y) => { const t = s.map.tiles && s.map.tiles[x + ',' +
 const isWallTop = (s, x, y) => overlaysAt(s, x, y).some(o => o === 'city-wall' || o === 'fortress-tower');
 const isWallish = (s, x, y) => overlaysAt(s, x, y).some(o => o === 'city-wall' || o === 'fortress-tower' || o === 'city-gate');
 const onWall = (s, u) => isWallTop(s, u.x, u.y);
+/** Which way a newly placed catapult faces (1-8: 45° steps from east, clockwise, as the map drawing reads them):
+ *  toward the middle of the other side's units, else toward the middle of the map. */
+function catapultFacing(s, x, y, owner) {
+  const mine = owner && owner !== 'host' ? alliance('player') : alliance('enemy');
+  const foes = liveUnits(s).filter(u => Number.isFinite(u.x) && alliance(u.side) !== mine);
+  const tx = foes.length ? foes.reduce((n, u) => n + u.x, 0) / foes.length : ((s.map && s.map.cols) || 0) / 2;
+  const ty = foes.length ? foes.reduce((n, u) => n + u.y, 0) / foes.length : ((s.map && s.map.rows) || 0) / 2;
+  if (tx === x && ty === y) return 7; // nowhere to look: north
+  return ((Math.round(Math.atan2(ty - y, tx - x) / (Math.PI / 4)) % 8) + 8) % 8 + 1;
+}
 function siegeState(s) { if (!s.siege) s.siege = { ladders: [], dropped: [], gates: [] }; if (!s.siege.gates) s.siege.gates = []; return s.siege; }
 
 // ---------------------------------------------------------------- fire
@@ -2374,7 +2384,13 @@ const ACTIONS = {
     if (!actor.host) return err('Only the GM can allow siege equipment');
     if (s.turn.phase !== 'tactics') return err('Siege equipment is handed out during deployment');
     s.siegeDeploy = !!a.on;
-    log(s, a.on ? 'The GM allows siege equipment: hand out ladders and engines, and place catapults.' : 'Siege equipment is locked.', { type: 'siegeDeploy', on: !!a.on });
+    if (!a.on) { // locked again: the players' ladders, engines and catapults go back to their stock (David, 2026-12-01)
+      for (const u of s.units) if (u.owner && u.owner !== 'host') u.carry = null;
+      const sg = s.siege, gone = ((sg && sg.catapults) || []).filter(c => c.owner && c.owner !== 'host');
+      for (const c of gone) { const k = c.x + ',' + c.y, o = s.tileOverrides && s.tileOverrides[k]; if (o) { s.map.tiles = { ...s.map.tiles, [k]: o.before }; delete s.tileOverrides[k]; } }
+      if (gone.length) sg.catapults = sg.catapults.filter(c => !gone.includes(c));
+    }
+    log(s, a.on ? 'The GM allows siege equipment: hand out ladders and engines, and place catapults.' : 'Siege equipment is locked: everything handed out goes back to stock.', { type: 'siegeDeploy', on: !!a.on });
   },
   assignSiege(s, actor, a) { // a.kind: 'ladders' | 'engine' | null
     const u = unitById(s, a.unitId); if (!u) return err('No such unit');
@@ -2411,8 +2427,17 @@ const ACTIONS = {
     now.overlays = [...(now.overlays || []), 'catapult'];
     s.map.tiles = { ...s.map.tiles, [k]: now };
     (s.tileOverrides ||= {})[k] = { tile: now, before: JSON.parse(JSON.stringify(before)), until: null, catapult: true };
-    (sg.catapults ||= []).push({ x: a.x, y: a.y, owner });
+    (sg.catapults ||= []).push({ x: a.x, y: a.y, owner, dir: catapultFacing(s, a.x, a.y, owner) });
     log(s, (s.players[owner]?.name || 'The GM') + ' sets up a catapult.', { type: 'catapult', x: a.x, y: a.y });
+  },
+  turnCatapult(s, actor, a) { // turn a placed catapult 45° (a.step: 1 clockwise, -1 the other way) (David, 2026-12-01)
+    const c = s.siege && (s.siege.catapults || []).find(c => c.x === a.x && c.y === a.y); if (!c) return err('No placed catapult there');
+    if (!actor.host) {
+      if (c.owner !== actor.id) return err('That catapult isn\'t yours');
+      if (s.turn.phase !== 'tactics' || !s.siegeDeploy) return err('Catapults can only be turned during deployment');
+    }
+    const d0 = c.dir || catapultFacing(s, c.x, c.y, c.owner), step = Number(a.step) < 0 ? -1 : 1;
+    c.dir = ((d0 - 1 + step) % 8 + 8) % 8 + 1;
   },
   removeCatapult(s, actor, a) {
     const sg = s.siege, k = a.x + ',' + a.y;

@@ -30,10 +30,18 @@ export function carryTag(actor) {
   return c === "ladders" || c === "engine" ? ` <i class="${ICON[c]} qin-sg-carry" data-tooltip="Carrying ${c === "ladders" ? "siege ladders" : "a siege engine"}"></i>` : "";
 }
 
+// What each piece of siege equipment does, shown when hovering its stock (David, 2026-12-01)
+const SIEGE_HELP = {
+  ladders: "Siege ladders · handed to an infantry unit, which carries them at no movement cost. Next to a city wall, setting them up is its action for the turn; then any unit not carrying equipment can climb onto the wall from beside them. Ladders set up are used up.",
+  engine: "Siege engine · handed to an infantry unit. Heavy: the unit has 1 less movement while it carries it. Battering a gate next to it, the unit's damage to the gate is doubled. Comes back after the battle unless it's left on the field.",
+  catapult: "Catapult · set up on a square of your deployment zone (hills, forts and open ground). A ranged unit standing on it fires catapult shots: range 12, Damage 10, Pen 10, Attack +6, and every other enemy next to the target takes 4 casualties. Can bombard gates. Lost if it burns.",
+};
+const FACING = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
+
 export function siegeTabHTML(groups, gm) {
   const b = getBattle(), deploying = b.active && b.turn?.phase === "tactics", allowed = deploying && !!b.siegeDeploy, fighting = b.active && !deploying && b.turn?.phase !== "setup";
   const banner = allowed
-    ? `<div class="qin-sg-ban on"><i class="fa-solid fa-circle-check"></i><span>Deployment · siege equipment allowed. Hand out ladders and engines, and place catapults in your deployment zone.</span>${gm ? `<button type="button" data-action="siegeAllow" data-on="false">Lock</button>` : ""}</div>`
+    ? `<div class="qin-sg-ban on"><i class="fa-solid fa-circle-check"></i><span>Deployment · siege equipment allowed. Hand out ladders and engines, and place catapults in your deployment zone.</span>${gm ? `<button type="button" data-action="siegeAllow" data-on="false" data-tooltip="Lock siege equipment: everything the players handed out or placed goes back to their stock">Lock</button>` : ""}</div>`
     : deploying
       ? `<div class="qin-sg-ban"><i class="fa-solid fa-hourglass-half"></i><span>Deployment · ${gm ? "siege equipment is locked." : "waiting for the GM to allow siege equipment."}</span>${gm ? `<button type="button" data-action="siegeAllow" data-on="true"><i class="fa-solid fa-unlock"></i> Allow siege equipment</button>` : ""}</div>`
       : `<div class="qin-sg-ban"><i class="fa-solid fa-circle-info"></i><span>${fighting ? "The battle is on: siege equipment stays where it was handed out. After it, only what was used is lost." : "Siege equipment is handed out during deployment, once the GM allows it. Buy more at a city's Siege Workshop."}</span></div>`;
@@ -43,7 +51,7 @@ export function siegeTabHTML(groups, gm) {
     const capTxt = cap != null ? `${total} / ${cap} siege equipment <span class="qin-muted">(max units)</span>` : `${total} siege equipment`;
     const tile = (k) => {
       const out = used[k], note = k === "catapult" ? `${out} placed` : `${out} handed out`;
-      return `<div class="qin-sg-stock"><i class="${ICON[k]}"></i><b>${st[k]}</b><span>${esc(SIEGE_LABEL[k])}<small>${b.active ? note : "in stock"}</small></span>
+      return `<div class="qin-sg-stock" data-tooltip="${esc(SIEGE_HELP[k])}" data-tooltip-direction="UP"><i class="${ICON[k]}"></i><b>${st[k]}</b><span>${esc(SIEGE_LABEL[k])}<small>${b.active ? note : "in stock"}</small></span>
         ${gm && pc ? `<span class="qin-sg-adj"><a data-action="siegeStock" data-id="${u.id}" data-kind="${k}" data-n="1" data-tooltip="Add one"><i class="fa-solid fa-plus"></i></a><a data-action="siegeStock" data-id="${u.id}" data-kind="${k}" data-n="-1" data-tooltip="Take one away"><i class="fa-solid fa-minus"></i></a></span>` : ""}</div>`;
     };
     let rows = "";
@@ -69,6 +77,8 @@ export function siegeTabHTML(groups, gm) {
         + cats.map(c => { const burnt = !!b.siege?.burnt?.[c.x + "," + c.y];
           return `<div class="qin-sg-row sub"><span class="qin-sg-nm">Catapult at ${c.x + 1}, ${c.y + 1}${burnt ? ` <span class="qin-sg-burnt">burned</span>` : ""}</span>
             <a data-action="siegePing" data-x="${c.x}" data-y="${c.y}" data-tooltip="Show it on the map"><i class="fa-solid fa-eye"></i></a>
+            ${c.dir ? `<i class="fa-solid fa-arrow-right qin-sg-face" style="transform:rotate(${(c.dir - 1) * 45}deg)" data-tooltip="Faces ${FACING[c.dir - 1]}"></i>` : ""}
+            ${(allowed && edit) || gm ? `<a data-action="siegeTurn" data-x="${c.x}" data-y="${c.y}" data-step="-1" data-tooltip="Turn left"><i class="fa-solid fa-rotate-left"></i></a><a data-action="siegeTurn" data-x="${c.x}" data-y="${c.y}" data-step="1" data-tooltip="Turn right"><i class="fa-solid fa-rotate-right"></i></a>` : ""}
             ${allowed && edit ? `<button type="button" data-action="siegeTakeDown" data-x="${c.x}" data-y="${c.y}">Take down</button>` : ""}</div>`; }).join("");
     }
     return `<section class="qin-sg-card"><div class="qin-sg-head"><span class="qin-party-dot" style="background:${esc(u.color?.css ?? u.color ?? "#888")}"></span><b>${esc(u.name)}</b>${pc ? `<span class="qin-muted">${esc(pc.name)}</span>` : `<span class="qin-muted">no character (stock needs one)</span>`}<span class="qin-sg-cap">${capTxt}</span></div>
@@ -81,6 +91,7 @@ export const siegeActions = {
   siegeAllow: async (ev, el) => { const { battleRequest } = await import("./battle/battle.mjs"); await battleRequest({ type: "allowSiege", on: el.dataset.on === "true" }); },
   siegeAssign: async (ev, el) => { const { battleRequest } = await import("./battle/battle.mjs"); await battleRequest({ type: "assignSiege", unitId: el.dataset.token, kind: el.dataset.kind || null }); },
   siegeCatapult: async (ev, el) => { (await import("./battle/catapult-place.mjs")).startCatapultPlacement(el.dataset.id); },
+  siegeTurn: async (ev, el) => { const { battleRequest } = await import("./battle/battle.mjs"); await battleRequest({ type: "turnCatapult", x: Number(el.dataset.x), y: Number(el.dataset.y), step: Number(el.dataset.step) }); },
   siegeTakeDown: async (ev, el) => { const { battleRequest } = await import("./battle/battle.mjs"); await battleRequest({ type: "removeCatapult", x: Number(el.dataset.x), y: Number(el.dataset.y) }); },
   siegePing: (ev, el) => { const s = canvas?.grid?.size; if (!canvas?.ready || !s) return; const p = { x: (Number(el.dataset.x) + 0.5) * s, y: (Number(el.dataset.y) + 0.5) * s }; canvas.ping?.(p); canvas.animatePan?.({ ...p, duration: 400 }); },
   siegeStock: async (ev, el) => { // GM: add or take away one piece of a player's stock

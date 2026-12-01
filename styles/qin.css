@@ -1557,6 +1557,8 @@ details.qin-unique-bonuses > summary small { font-weight: normal; font-size: cal
 .qin-sg-row > i { width: 28px; text-align: center; color: #d6bd85; font-size: 17px; }
 .qin-sg-row.sub { padding-left: 47px; }
 .qin-sg-row.sub a { color: #a89878; cursor: pointer; } .qin-sg-row.sub a:hover { color: #f0c870; }
+.qin-sg-row.sub .qin-sg-face { color: #c8b48a; transition: transform .2s; } .qin-sg-row.sub a[data-action="siegeTurn"] { padding: 0 2px; }
+.qin-sg-stock[data-tooltip] { cursor: help; }
 .qin-sg-row button { flex: none; width: auto; padding: 2px 10px; line-height: 22px; }
 .qin-sg-nm { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
 .qin-sg-nm small { color: #a89878; font-size: 11px; }
