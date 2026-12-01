@@ -44,3 +44,11 @@ test("level 5 unit drops to level 4", () => {
   const r = recoveryUpdate({ system: { men: { value: 50, max: 100 }, level: 5, xp: { value: 0 }, status: "active" } }, 0.2);
   assert.equal(r.update["system.level"], 4); assert.equal(r.update["system.xp.value"], 80);
 });
+
+test('a unit its city can recruit heals with no XP cost (David, 2026-12-01)', async () => {
+  const { recoverDays } = await import('../module/recovery.mjs');
+  const r = recoverDays({ men: 50, maxMen: 100, level: 2, xp: 10 }, 0.2, 1, { freeXp: true });
+  assert.equal(r.men, 70); assert.equal(r.xpLost, 0); assert.equal(r.level, 2); assert.equal(r.xp, 10); assert.ok(r.free);
+  const p = recoverDays({ men: 50, maxMen: 100, level: 2, xp: 10 }, 0.2, 1);
+  assert.equal(p.xpLost, 20); assert.equal(p.level, 1);
+});

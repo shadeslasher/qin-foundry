@@ -51,6 +51,24 @@ export function cityOffer(t, opt, list = null) {
   }
   return { offered: true, cap, missing };
 }
+/** Which of these units the city the party is in could recruit for this player now (offered, within the tier cap, its
+ *  feature there; not by promotion only). Coin, command and per-city limits don't matter here. Used by unit recovery:
+ *  such units heal with no XP cost (David, 2026-12-01). Returns a Set of actor ids. */
+export async function recruitableHere(actors, userId) {
+  const prov = provider(), out = new Set();
+  if (!prov) return out;
+  let opt; try { opt = await prov(userId); } catch { return out; }
+  if (!opt || opt.block) return out;
+  const all = await templates();
+  for (const a of actors ?? []) {
+    const src = a.getFlag?.(SYSTEM_ID, "template") ?? a._stats?.compendiumSource;
+    const t = all.find(x => x.id === src) ?? all.find(x => x.name === (a.system?.unitType || a.name));
+    if (!t) continue;
+    const c = cityOffer(t, opt, all);
+    if (c.offered && !c.promoteOnly && !c.missing && (t.tier ?? 1) <= c.cap) out.add(a.id);
+  }
+  return out;
+}
 /** One of each (David, 2026-11-13: the Imperial troops at the Seat of the Emperor): the player already holding this unit, or null. */
 export const UNIQUE_ARMIES = ["Imperial"];
 /** Single units held by one player at most (David, 2026-11-13: War Elephants, from the Elephant Grounds). */
