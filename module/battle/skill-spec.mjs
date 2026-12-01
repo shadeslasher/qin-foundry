@@ -10,7 +10,7 @@ export const STATS = ['attack', 'command', 'commandAtk', 'commandDef', 'meleeDef
   'contestAtk', 'contestNext', 'skillCost', 'moveAway', 'moveNoAttack',
   // 2026-11-09: raise the morale its battlefield active needs (above the usual 75)
   'skillMinUp'];
-export const FLAGS = ['noSurrender', 'noRout', 'cantBeSurrounded', 'noRearAgainst', 'noChargeAgainst', 'cantBePushed',
+export const FLAGS = ['noSurrender', 'noRout', 'cantBeSurrounded', 'noRearAgainst', 'noChargeAgainst',
   'ignoreLowMorale', 'ignoreStrength', 'noCounterDamage', 'noStrikeBack', 'revealHidden', 'revealTactics', 'ignoreTerrainCost',
   'splash', 'stopAdjacent', 'reroll', 'noRoutLoss', 'untargetable',
   // v3

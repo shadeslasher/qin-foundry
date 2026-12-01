@@ -1145,7 +1145,6 @@ export function contest(s, src, t, aspect) {
 
 /** Push u n squares straight away from src (the longer axis); stops at anything blocking. */
 function push(s, src, u, n, label) {
-  if (flag(s, u, 'cantBePushed')) return 0;
   const dx = u.x - src.x, dy = u.y - src.y;
   const [sx, sy] = Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
   let moved = 0;
