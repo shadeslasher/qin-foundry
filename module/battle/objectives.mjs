@@ -8,7 +8,11 @@
 //   Every victory condition must be done to win; any one defeat condition loses. Losing every player unit
 //   always loses. A Hold comes with a paired "tile seized" defeat on the same square (pair = the hold's id).
 // objState: { playerEnded: { "x,y": true }, enemyEnded: { "x,y": true }, roundsDone, escaped: [unitId] }
-//   playerEnded / enemyEnded: a Player / Enemy side unit has ended its turn on that square (seized).
+//   playerEnded / enemyEnded: a Player (or Ally) / Enemy side unit has ended its turn on that square (seized).
+// A tile condition picked on an object bigger than one square (a 2x2 fort or supply depot, a town hall, a camp, a double
+// gate) covers all of it (David, 2026-11-30): `area: [[x, y], ...]`, with x, y its first square. Seized: a unit of the
+// side ends its turn inside with no hostile unit inside (key "area:x,y"). Burnt: once it has burned and nothing in it
+// still burns.
 
 export const OBJECTIVES_FLAG = "objectives";
 
@@ -30,6 +34,9 @@ export const DEFEAT_TYPES = {
 export const emptyObjectives = () => ({ victory: [], defeat: [], extraction: [] });
 export const freshObjState = () => ({ playerEnded: {}, enemyEnded: {}, roundsDone: 0, escaped: [] });
 const key = (c) => `${c.x},${c.y}`;
+/** The squares a tile condition covers, and the key its seizing is recorded under. */
+export const areaOf = (c) => (c.area?.length ? c.area : [[c.x, c.y]]);
+export const objKey = (c) => (c.area?.length ? `area:${c.x},${c.y}` : key(c));
 const routed = (u) => !u || u.status === "surrendered" || u.status === "defeated";
 
 /** Is there anything set up? (The tracker shows whenever a battle runs; this says whether there are custom conditions.) */
@@ -60,16 +67,16 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
         r.done = enemies.length > 0 && r.n === enemies.length;
         break;
       }
-      case "seize": r.done = !!s.playerEnded?.[key(c)]; break;
+      case "seize": r.done = !!s.playerEnded?.[objKey(c)]; break;
       case "burn": {
-        r.done = !!burnt[key(c)];
-        const f = fires[key(c)];
-        if (f && !r.done) r.note = `burning, ${f.left} round${f.left === 1 ? "" : "s"} left`;
+        const sq = areaOf(c).map(([x, y]) => `${x},${y}`), lit = sq.map(k => fires[k]).filter(Boolean);
+        r.done = sq.some(k => burnt[k]) && !lit.length; // a whole object: burnt once nothing in it still burns
+        if (lit.length && !r.done) { const left = Math.max(...lit.map(f => f.left)); r.note = `burning, ${left} round${left === 1 ? "" : "s"} left`; }
         break;
       }
       case "hold":
         r.n = Math.min(s.roundsDone ?? 0, c.rounds ?? 0); r.of = c.rounds ?? 0;
-        r.failed = !!s.enemyEnded?.[key(c)];
+        r.failed = !!s.enemyEnded?.[objKey(c)];
         r.done = !r.failed && (s.roundsDone ?? 0) >= (c.rounds ?? 0);
         break;
       case "survive":
@@ -90,7 +97,7 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
     const r = { id: c.id, type: c.type, triggered: false, n: null, of: null, pair: c.pair ?? null };
     switch (c.type) {
       case "unitRouted": r.triggered = (c.unitIds ?? []).some(id => routed(byId.get(id)) && !escaped.has(id)); break;
-      case "tileSeized": r.triggered = !!s.enemyEnded?.[key(c)]; break;
+      case "tileSeized": r.triggered = !!s.enemyEnded?.[objKey(c)]; break;
       case "turnLimit":
         r.n = Math.min(s.roundsDone ?? 0, c.rounds ?? 0); r.of = c.rounds ?? 0;
         r.triggered = (s.roundsDone ?? 0) >= (c.rounds ?? 0);

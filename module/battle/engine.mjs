@@ -4,7 +4,7 @@
 import * as data from './engine-data.mjs';
 import * as SK from './skills.mjs';
 import { deployMoveCheck, zoneSet } from './deploy-rules.mjs';
-import { evaluateObjectives, freshObjState, emptyObjectives } from './objectives.mjs';
+import { evaluateObjectives, freshObjState, emptyObjectives, areaOf, objKey } from './objectives.mjs';
 import { catapultTileOk, siegeInUse, issuedNow, SIEGE_PLURAL } from './siege-deploy.mjs';
 
 // Four sides. Any two different sides are hostile; units of the same side never attack each other.
@@ -262,8 +262,10 @@ function burnObjectiveTiles(s, u) {
   const out = [];
   for (const c of (s.objectives && s.objectives.victory) || []) {
     if (c.type !== 'burn' || c.x == null || c.y == null) continue;
-    if (manhattan(u, { x: c.x, y: c.y }) !== 1 || !burnInfo(s, c.x, c.y) || s.siege?.fires?.[c.x + ',' + c.y]) continue;
-    out.push([c.x, c.y]);
+    for (const [x, y] of areaOf(c)) { // any square of the object will do: a large depot burns as one
+      if (manhattan(u, { x, y }) !== 1 || !burnInfo(s, x, y) || s.siege?.fires?.[x + ',' + y]) continue;
+      out.push([x, y]);
+    }
   }
   return out;
 }
@@ -1754,9 +1756,17 @@ const BATTLE_PHASES = ['tactics', 'start', 'officer', 'officerless', 'final'];
 /** A unit's turn ends: the square counts as seized by its side; a unit that must escape leaves from an extraction square. */
 function trackEndOfTurn(s, u) {
   if (!alive(u)) return;
-  const st = objState(s), k = u.x + ',' + u.y;
-  if (u.side === 'player') st.playerEnded[k] = true;
-  if (u.side === 'enemy') st.enemyEnded[k] = true;
+  const st = objState(s), k = u.x + ',' + u.y, al = alliance(u.side);
+  if (al === 'player') st.playerEnded[k] = true; // players and their allies
+  if (al === 'enemy') st.enemyEnded[k] = true;
+  // objects bigger than a square: seized when a unit ends its turn inside with no hostile unit inside (David, 2026-11-30)
+  for (const c of [...(s.objectives?.victory ?? []), ...(s.objectives?.defeat ?? [])]) {
+    if (!c.area?.length || !c.area.some(([x, y]) => x === u.x && y === u.y)) continue;
+    const inside = liveUnits(s).filter(o => c.area.some(([x, y]) => x === o.x && y === o.y));
+    if (inside.some(o => hostile(o, u))) continue;
+    if (al === 'player') st.playerEnded[objKey(c)] = true;
+    if (al === 'enemy') st.enemyEnded[objKey(c)] = true;
+  }
   const mustEscape = (s.objectives?.victory ?? []).some(c => c.type === 'escape' && (c.unitIds ?? []).includes(u.id));
   if (mustEscape && (s.objectives?.extraction ?? []).includes(k)) {
     u.status = 'escaped';
@@ -3328,5 +3338,5 @@ export { setFireTiles, movementOf as _movementOf, endRound as _endRound, imperia
   newState, act, viewFor, prompt, reachable, duelTargets, movementOf, moraleState, visibleTo, rangeOk, mountainShields, fogOn, fogSees, fogSquares, sightBlocks,
   resolveAttack, buildRoll, skillCheck, ACTIVE_MIN_MORALE, LAST_STAND_MAX_MORALE, setRng, yinYang, typeOf, officerOf, unitById, SIDES, settle, advance,
   liveUnits, hostile, alliance, manhattan, unitAt, alive, trait as unitTrait, TAKE_BACK_KEYS, damageValue,
-  log as _log, igniteTile as _ignite, inBounds as _inBounds, passable as _passable, endAfterAttack as _endAfterAttack, finishActivation as _finishActivation, endInterject as _endInterject, isRear as _isRear, isFront as _isFront, newRoundFlags,
+  log as _log, igniteTile as _ignite, inBounds as _inBounds, passable as _passable, endAfterAttack as _endAfterAttack, finishActivation as _finishActivation, trackEndOfTurn as _trackEndOfTurn, endInterject as _endInterject, isRear as _isRear, isFront as _isFront, newRoundFlags,
 };

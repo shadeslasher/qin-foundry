@@ -398,8 +398,9 @@ export function strategy(s0, side) {
   // Objectives already settled are dropped (David, 2026-11-11): a seized or burnt square, a Hold done or lost,
   // units that got away; their units go where the battle is still open
   const burnt = s.siege?.burnt || {}, escaped = new Set(st.escaped || []);
-  const settled = (c, k) => (c.type === 'seize' && k && st.playerEnded?.[k]) || (c.type === 'burn' && k && burnt[k])
-    || (c.type === 'hold' && ((k && st.enemyEnded?.[k]) || done >= (Number(c.rounds) || 0)))
+  const ok = (c) => (c.area?.length ? 'area:' + c.x + ',' + c.y : c.x + ',' + c.y); // a whole object's record (objectives.mjs objKey)
+  const settled = (c, k) => (c.type === 'seize' && k && st.playerEnded?.[ok(c)]) || (c.type === 'burn' && k && (c.area?.length ? c.area : [[c.x, c.y]]).some(([x, y]) => burnt[x + ',' + y]))
+    || (c.type === 'hold' && ((k && st.enemyEnded?.[ok(c)]) || done >= (Number(c.rounds) || 0)))
     || (c.type === 'escape' && (c.unitIds || []).every(id => escaped.has(id)));
   // how much each square matters (David, 2026-11-11): squares that decide the battle, and a Hold close to done,
   // get more of the army; extraction squares share their weight
@@ -428,7 +429,7 @@ export function strategy(s0, side) {
   }
   for (const c of o.defeat || []) {
     const k = c.x !== undefined && c.x !== null ? tileKey(c) : null;
-    if (c.type === 'tileSeized' && k && st.enemyEnded?.[k]) continue;
+    if (c.type === 'tileSeized' && k && st.enemyEnded?.[c.area?.length ? 'area:' + c.x + ',' + c.y : k]) continue;
     if (c.type === 'tileSeized' && !pairedHold.has(c.pair)) weigh(k, 1.5); // losing it loses the battle
     if (enemySide) switch (c.type) {
       case 'unitRouted': for (const id of c.unitIds || []) hunt.add(id); aggr += 0.15; break;

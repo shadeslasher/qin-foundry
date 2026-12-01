@@ -7,7 +7,7 @@ import { SYSTEM_ID } from "../config.mjs";
 import { getBattle } from "./adapter.mjs";
 import { decodeTiles, FLAG as MAP_FLAG } from "./battlemap.mjs";
 import { MAP_TERRAIN, MAP_OVERLAYS } from "./engine-data.mjs";
-import { OBJECTIVES_FLAG, VICTORY_TYPES, DEFEAT_TYPES, emptyObjectives, evaluateObjectives, freshObjState, describe, hasObjectives, conditionUnitName } from "./objectives.mjs";
+import { OBJECTIVES_FLAG, VICTORY_TYPES, DEFEAT_TYPES, emptyObjectives, evaluateObjectives, freshObjState, describe, hasObjectives, conditionUnitName, areaOf } from "./objectives.mjs";
 
 const esc = (s) => foundry.utils.escapeHTML?.(String(s ?? "")) ?? String(s ?? "");
 const hex = (n) => "#" + Number(n).toString(16).padStart(6, "0");
@@ -15,6 +15,25 @@ const gridSize = () => canvas.scene?.grid?.size ?? 100;
 const EXTRACT = { fill: 0xff4fa8, line: 0xffd6ec, shadow: 0x5a1238 };
 /** End-of-battle band: "open" (opens from a line across the middle) or "sides" (comes in from both sides). */
 const BAND_STYLE = "open";
+
+/**
+ * The whole object a square belongs to, from the battle map's structures (David, 2026-11-30): a 2x2 fort or supply
+ * depot, a town hall, a camp or a double gate. Returns its squares (first square first) when it's bigger than one, else null.
+ */
+const AREA_TYPES = new Set(["fort", "supply-depot", "town-hall", "camp", "city-gate"]);
+function objectAt(scene, x, y) {
+  const flag = scene?.getFlag?.(SYSTEM_ID, MAP_FLAG);
+  for (const st of flag?.structures ?? []) {
+    if (!AREA_TYPES.has(st.type)) continue;
+    let sq = st.squares?.length ? st.squares.map(([a, b]) => [a, b]) : null;
+    if (!sq && Number.isFinite(st.w)) { sq = []; for (let j = 0; j < st.h; j++) for (let i = 0; i < st.w; i++) sq.push([st.x + i, st.y + j]); }
+    if (!sq || sq.length < 2 || !sq.some(([a, b]) => a === x && b === y)) continue;
+    sq.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    return { type: st.type, squares: sq };
+  }
+  return null;
+}
+const AREA_NAMES = { fort: "Fort", "supply-depot": "Large supply depot", "town-hall": "Town hall", camp: "Camp", "city-gate": "City gate" };
 
 let onChange = () => {};
 export function setObjectivesChangeHandler(fn) { onChange = fn; }
@@ -58,7 +77,7 @@ export function objectivesCardState(scene = canvas.scene) {
     return {
       id: c.id, side, type: c.type, label: T.label ?? c.type, color: hex(T.color ?? 0x888888),
       units: T.needs === "units" ? ((c.unitIds ?? []).map(id => n.names[id] ?? "?").join(", ") || "none picked") : null,
-      tile: T.needs === "tile" ? (c.x === undefined || c.x === null ? "none picked" : `${n.tileName(c.x, c.y) || "Tile"} · ${c.x}, ${c.y}`) : null,
+      tile: T.needs === "tile" ? (c.x === undefined || c.x === null ? "none picked" : c.area?.length ? `${AREA_NAMES[c.areaType] ?? "Object"} (${c.area.length} squares) · ${c.x}, ${c.y}` : `${n.tileName(c.x, c.y) || "Tile"} · ${c.x}, ${c.y}`) : null,
       needsUnits: T.needs === "units", needsTile: T.needs === "tile", rounds: T.rounds ? (c.rounds ?? 1) : null,
       escape: c.type === "escape", paired: !!c.pair, pickingUnits: picking && pick.kind === "units", pickingTile: picking && pick.kind === "tile",
     };
@@ -151,7 +170,10 @@ export function startPick(condId, kind) {
     } else {
       const size = gridSize();
       c.x = Math.floor(p.x / size); c.y = Math.floor(p.y / size);
-      for (const d of o.defeat) if (d.pair === c.id) { d.x = c.x; d.y = c.y; } // a Hold's paired defeat follows it
+      // a square of something bigger: the condition covers the whole object
+      const obj = objectAt(canvas.scene, c.x, c.y);
+      if (obj) { c.area = obj.squares; c.areaType = obj.type; [c.x, c.y] = obj.squares[0]; } else { delete c.area; delete c.areaType; }
+      for (const d of o.defeat) if (d.pair === c.id) { d.x = c.x; d.y = c.y; if (c.area) { d.area = c.area; d.areaType = c.areaType; } else { delete d.area; delete d.areaType; } } // a Hold's paired defeat follows it
       await saveObjectives(o);
       stopPick();
     }
@@ -259,6 +281,26 @@ function drawMark(g, x, y, color, size) {
   }
 }
 
+/** The same mark around a whole object: its outline, with corner brackets at the corners of the space it takes. */
+function drawAreaMark(g, sq, color, size) {
+  const set = new Set(sq.map(([x, y]) => x + "," + y)), has = (x, y) => set.has(x + "," + y), i = size * 0.04;
+  const xs = sq.map(q => q[0]), ys = sq.map(q => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs) + 1, y1 = Math.max(...ys) + 1;
+  const edges = [];
+  for (const [x, y] of sq) {
+    if (!has(x, y - 1)) edges.push([x * size, y * size + i, (x + 1) * size, y * size + i]);
+    if (!has(x, y + 1)) edges.push([x * size, (y + 1) * size - i, (x + 1) * size, (y + 1) * size - i]);
+    if (!has(x - 1, y)) edges.push([x * size + i, y * size, x * size + i, (y + 1) * size]);
+    if (!has(x + 1, y)) edges.push([(x + 1) * size - i, y * size, (x + 1) * size - i, (y + 1) * size]);
+  }
+  for (const [w, c, a] of [[size * 0.1, 0x000000, 0.35], [size * 0.05, color, 1]]) { g.lineStyle(w, c, a); for (const [ax, ay, bx, by] of edges) g.moveTo(ax, ay).lineTo(bx, by); }
+  const L = size * 0.22, o = -size * 0.055, bw = size * 0.045, X0 = x0 * size, Y0 = y0 * size, X1 = x1 * size, Y1 = y1 * size;
+  const corners = [[X0 + o, Y0 + o, 1, 1], [X1 - o, Y0 + o, -1, 1], [X0 + o, Y1 - o, 1, -1], [X1 - o, Y1 - o, -1, -1]];
+  for (const [w, c, a] of [[bw + size * 0.03, 0x000000, 0.4], [bw, color, 1]]) {
+    g.lineStyle({ width: w, color: c, alpha: a, cap: "square", join: "miter" });
+    for (const [px, py, dx, dy] of corners) g.moveTo(px + dx * L, py).lineTo(px, py).lineTo(px, py + dy * L);
+  }
+}
+
 export function drawObjectiveMarkers({ extraction = null } = {}) {
   for (const l of [markerLayer, groundLayer]) if (l && !l.destroyed) l.destroy({ children: true });
   markerLayer = groundLayer = null; hoverSpots = [];
@@ -284,6 +326,7 @@ export function drawObjectiveMarkers({ extraction = null } = {}) {
   const g = new PIXI.Graphics(); g.eventMode = "none";
   const unitPos = (id) => { const t = scene.tokens.get(id); return t && !t.hidden ? { x: Math.round(t.x / size), y: Math.round(t.y / size) } : null; };
   const mark = (x, y, color, spot) => { drawMark(g, x, y, color, size); hoverSpots.push({ x, y, color, ...spot }); };
+  const markArea = (sq, color, spot) => { drawAreaMark(g, sq, color, size); for (const [x, y] of sq) hoverSpots.push({ x, y, color, ...spot }); };
   for (const [side, list, types] of [["v", o.victory, VICTORY_TYPES], ["d", o.defeat, DEFEAT_TYPES]]) {
     for (const c of list) {
       if (!open.get(c.id)) continue;
@@ -291,7 +334,7 @@ export function drawObjectiveMarkers({ extraction = null } = {}) {
       const spot = { side, verb: VERB[c.type], what: tourWords(c, scene) };
       if (c.type === "escape") continue; // escapers are shown by the pink squares they head for
       if (c.pair) continue;                // a Hold's paired defeat shares the Hold's grey marker
-      if (T.needs === "tile" && c.x !== null && c.x !== undefined) mark(c.x, c.y, T.color, spot);
+      if (T.needs === "tile" && c.x !== null && c.x !== undefined) { if (c.area?.length) markArea(c.area, T.color, spot); else mark(c.x, c.y, T.color, spot); }
       if (T.needs === "units") for (const id of c.unitIds ?? []) { const p = unitPos(id); if (p) mark(p.x, p.y, T.color, spot); }
     }
   }
@@ -454,7 +497,7 @@ function targetOf(c, scene = canvas.scene) {
   if (!T) return null;
   let squares = [];
   if (c.type === "escape") squares = objectivesOf(scene).extraction.map(k => k.split(",").map(Number));
-  else if (T.needs === "tile" && c.x !== null && c.x !== undefined) squares = [[c.x, c.y]];
+  else if (T.needs === "tile" && c.x !== null && c.x !== undefined) squares = areaOf(c).map(([x, y]) => [x, y]);
   else if (T.needs === "units") for (const id of c.unitIds ?? []) {
     const t = scene.tokens.get(id);
     if (t && (!t.hidden || game.user.isGM)) squares.push([Math.round(t.x / size), Math.round(t.y / size)]);
