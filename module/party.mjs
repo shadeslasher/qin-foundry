@@ -11,6 +11,7 @@ import { partyOfficers, addToParty, removeFromParty, assignOfficer, isPartyOffic
 import { factionList, factionOf } from "./factions.mjs";
 import { siegeTabHTML, siegeActions, carryTag } from "./party-siege.mjs";
 import { budgetOf, setBudget } from "./budget.mjs";
+import { recoverDays } from "./recovery.mjs";
 
 /** A unit the GM has exempted from upkeep (David, 2026-11-12): the Party panel and the world map's season bills skip it. */
 export const noUpkeep = (actor) => !!actor?.flags?.qin?.noUpkeep;
@@ -83,6 +84,36 @@ export async function removeUnit(actor) {
   ui.notifications.info(`${actor.name} has left the party.`);
 }
 
+/** Healing to full with the recovery price (David, 2026-12-01): 1 XP per 1% of max health healed, levels can drop.
+ *  A Defeated unit comes back too, paying for all it heals. Null when nothing to heal. */
+export function paidHealUpdate(actor) {
+  const s = actor.system ?? {}, f = actor.flags?.qin?.recovery ?? {};
+  const r = recoverDays({ men: s.men?.value, maxMen: s.men?.max, level: s.level, xp: s.xp?.value, status: "active", carryMen: 0, carryXp: f.xp }, 1, 1);
+  if (!r || r.healed <= 0) return s.status === "defeated" ? { update: { "system.status": "active" }, healed: 0, xpLost: 0, level: s.level ?? 1 } : null;
+  const u = { "system.men.value": r.men, "system.level": r.level, "system.xp.value": r.xp, "flags.qin.recovery": { men: 0, xp: r.carryXp } };
+  if (s.status === "defeated") u["system.status"] = "active";
+  return { update: u, ...r };
+}
+
+/** The GM's Heal button: free, or paying XP the way resting in a city does. */
+async function healChoice(actors) {
+  const need = actors.filter(a => restoreUpdate(a, "heal"));
+  if (!need.length) return ui.notifications.info("Already at full health.");
+  const rows = need.map(a => { const p = paidHealUpdate(a), lv = a.system.level ?? 1;
+    return `<li><b>${esc(a.name)}</b> ${a.system.men.value}/${a.system.men.max} → full · −${p?.xpLost ?? 0} XP${p && p.level < lv ? ` <span style="color:#c0392b">(down to level ${p.level})</span>` : ""}</li>`; });
+  const total = need.reduce((n, a) => n + (paidHealUpdate(a)?.xpLost ?? 0), 0);
+  const pick = await foundry.applications.api.DialogV2.wait({ window: { title: `Heal ${need.length} unit${need.length === 1 ? "" : "s"}` }, rejectClose: false,
+    content: `<p>Heal for free, or pay XP as resting in a city does (1 XP per 1% of health healed; units can lose levels).</p><ul style="margin:.4em 0 .6em;padding-left:1.2em">${rows.join("")}</ul><p class="qin-muted">With XP: ${total} XP in all.</p>`,
+    buttons: [{ action: "free", label: "Heal, no XP cost", icon: "fa-solid fa-heart-pulse", default: true }, { action: "paid", label: "Heal and pay XP", icon: "fa-solid fa-star-half-stroke" }] });
+  if (pick === "free") return restore(need, "heal");
+  if (pick !== "paid") return;
+  const done = [];
+  for (const a of need) { const p = paidHealUpdate(a); if (!p) continue; const lv = a.system.level ?? 1; await a.update(p.update); done.push({ a, ...p, lv }); }
+  ui.notifications.info(`Healed ${done.length} unit${done.length === 1 ? "" : "s"} for ${total} XP.`);
+  const lines = done.map(o => `<li><b>${esc(o.a.name)}</b> +${o.healed} health, −${o.xpLost} XP${o.level < o.lv ? `, down to level ${o.level}` : ""}</li>`);
+  await ChatMessage.create({ content: `<b>Units healed (XP paid)</b><ul>${lines.join("")}</ul>`, whisper: ChatMessage.getWhisperRecipients?.("GM") ?? [] });
+}
+
 async function restore(actors, what) {
   if (!game.user.isGM) return;
   const updates = actors.map(a => { const u = restoreUpdate(a, what); return u ? { _id: a.id, ...u } : null; }).filter(Boolean);
@@ -125,6 +156,7 @@ export class PartyPanel extends foundry.applications.api.ApplicationV2 {
     const actors = scope === "unit" ? [game.actors.get(id)].filter(Boolean)
       : scope === "player" ? (groups.find(g => g.user.id === id)?.units ?? [])
       : groups.flatMap(g => g.units);
+    if (what === "heal") return healChoice(actors);
     await restore(actors, what);
   }
   static #open(event, target) { game.actors.get(target.dataset.id)?.sheet?.render(true); }
