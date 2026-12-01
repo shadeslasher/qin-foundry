@@ -942,6 +942,27 @@ async function addStepDialog() {
   draft.steps.push(step); draft.dirty = true; Builder.refresh();
 }
 export const toggleCutsceneMaker = (show) => Builder.toggle(show);
+/** The scenes saved in the Cutscene Maker: [{ id, name, steps }] (the world map's events link one to an event). */
+export const savedCutscenes = () => saved().map(s => ({ id: s.id, name: s.name, steps: s.steps?.length ?? 0 }));
+/** GM: play a saved scene from the start, with its steps (Next / Back), as its Play button does (David, 2026-12-01). */
+export async function playSavedCutscene(id) {
+  if (!game.user.isGM) return false;
+  const s = saved().find(x => x.id === id);
+  if (!s) { ui.notifications.warn("That saved scene isn't in the Cutscene Maker any more."); return false; }
+  if (cutsceneActive()) { ui.notifications.warn("A scene is already playing. End it first."); return false; }
+  draft.sel = s.id; await loadSaved(s);
+  run = draft.steps.length ? { steps: draft.steps, pos: 0, hist: [], rec: false } : null;
+  await playCutscene(draft.cast, draft.bg, { music: draft.music || null, musicEnd: draft.musicEnd });
+  StepBar.render(); Builder.refresh();
+  return true;
+}
+/** GM: open the Cutscene Maker, with a saved scene loaded if one is given. */
+export async function openCutsceneMaker(id = null) {
+  if (!game.user.isGM) return;
+  const s = id ? saved().find(x => x.id === id) : null;
+  if (s) { draft.sel = s.id; await loadSaved(s); }
+  Builder.toggle(true); Builder.refresh();
+}
 export const cutsceneMakerOpen = () => Builder.el?.style.display === "block";
 
 /* ------------------------------------------------------------------ setup */

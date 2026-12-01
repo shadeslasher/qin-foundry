@@ -67,7 +67,7 @@ import { registerVolume } from "./module/volume.mjs";
 import { registerOptionsPanel, OptionsPanel } from "./module/options-panel.mjs";
 import { registerSiegeStock } from "./module/siege-stock.mjs";
 import { registerBudget } from "./module/budget.mjs";
-import { toggleCutsceneMaker, cutsceneMakerOpen, registerCutsceneBackgrounds, cutsceneStepping } from "./module/cutscene.mjs";
+import { toggleCutsceneMaker, cutsceneMakerOpen, registerCutsceneBackgrounds, cutsceneStepping, savedCutscenes, playSavedCutscene, openCutsceneMaker } from "./module/cutscene.mjs";
 import { registerMusic, registerMusicTracks, setMusic, toggleMusicPanel, musicPanelOpen } from "./module/music.mjs";
 import { toggleSceneSwitcher, sceneSwitcherOpen } from "./module/scene-switcher.mjs";
 registerCombatState();
@@ -91,7 +91,7 @@ Hooks.once("init", () => {
   CONFIG.QIN = CFG;
   CONFIG.qinFactions ??= {};
   globalThis.qin = game.qin = { config: CFG, rules: QinRules, openBattle: () => BattlePanel.open(), battleRequest, registerFactions, factionList, openUnitInfo, openOfficerView, importBattleMap: () => importBattleMap(SYSTEM_ID),
-    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openOptions: () => OptionsPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
+    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, savedCutscenes, playSavedCutscene, openCutsceneMaker, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openOptions: () => OptionsPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
     recovery: { rate: Recovery.recoveryRate, preview: Recovery.recoverDays, update: Recovery.recoveryUpdate, recoverActors: Recovery.recoverActors, recruitableHere: (...a) => import("./module/recruit.mjs").then(m => m.recruitableHere(...a)) },
     recorder: { record: Recorder.record }, testBench: { setup: TestBench.setup, reset: TestBench.reset, recordSkill: TestBench.recordSkill } };
 
