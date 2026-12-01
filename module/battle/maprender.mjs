@@ -63,6 +63,7 @@ function battleEdits(scene) {
     const [x, y] = k.split(",").map(Number), tile = tiles?.[k]; if (!tile) continue;
     const t = MAP_TERRAIN[tile.terrain];
     if (t?.flammable) edits.push({ x, y, terrain: t.burnsInto && MAP_TERRAIN[t.burnsInto] ? t.burnsInto : "scorched" });
+    if (tile.terrain === "city") edits.push({ x, y, overlay: "city", on: false }); // the town is an overlay in the mapmaker now: burnt, it's gone
     for (const o of tile.overlays ?? []) {
       const op = MAP_OVERLAYS[o]; if (!op?.flammable) continue;
       edits.push({ x, y, overlay: o, on: false });

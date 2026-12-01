@@ -26,12 +26,16 @@ export function encodeBattleMap(json) {
     if (!(t.x >= 0 && t.y >= 0 && t.x < cols && t.y < rows)) continue;
     const i = t.y * cols + t.x;
     terrain[i] = t.terrain || "plains";
-    if (!MAP_TERRAIN[terrain[i]]) unknown.add(terrain[i]);
-    if (t.overlays?.length) {
-      overlays[i] = [...t.overlays];
-      for (const o of t.overlays) if (!MAP_OVERLAYS[o]) unknown.add(o);
-    }
     const ex = {};
+    // City is an overlay in the mapmaker since 2026-11-30 (houses over the ground); the battle rules keep it as the
+    // square's terrain, with the ground it stands on kept as `ground`
+    let ovl = t.overlays ?? [];
+    if (ovl.includes("city")) { ex.ground = terrain[i]; terrain[i] = "city"; ovl = ovl.filter(o => o !== "city"); }
+    if (!MAP_TERRAIN[terrain[i]]) unknown.add(terrain[i]);
+    if (ovl.length) {
+      overlays[i] = [...ovl];
+      for (const o of ovl) if (!MAP_OVERLAYS[o]) unknown.add(o);
+    }
     for (const k of ["facing", "facingDeg", "gateOpen"]) if (t[k] !== undefined) ex[k] = t[k];
     if (Object.keys(ex).length) extras[i] = ex;
   }
