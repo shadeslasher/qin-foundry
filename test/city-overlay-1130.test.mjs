@@ -43,7 +43,7 @@ test('supply depots heal slowly, never past full, and not while burning', () => 
   u.maxMen = 100; u.men = 90;
   const tr = R.tileRules(s, 4, 1);
   assert.strictEqual(tr.healthTurn, 3);
-  assert.strictEqual(tr.fireRes, 0);
+  assert.strictEqual(tr.fireRes, 1);
   R._finishActivation(s, u); assert.strictEqual(u.men, 93);
   u.men = 99; R._finishActivation(s, u); assert.strictEqual(u.men, 100, 'never past full');
   s.siege = s.siege || {}; s.siege.fires = { '4,1': { left: 2 } }; u.men = 90; R._finishActivation(s, u); assert.ok(u.men <= 90, 'no healing while it burns');

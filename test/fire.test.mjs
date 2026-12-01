@@ -31,11 +31,13 @@ test('fire spreads once a round to a flammable neighbour; tall grass (resistance
   assert.strictEqual(s.siege.fires['5,5'].left, 1, 'and the first fire burned down a round');
 });
 
-test('fire resistance is 0 everywhere since 2026-11-30: forest catches on the first spread', () => {
+test('fire resistance: forest (1) takes a spread before it catches', () => {
   const { s } = setup({ '5,5': { terrain: 'farmland' }, '5,6': forest });
   s.siege.fires = { '5,5': { left: 5 } };
   R._endRound(s);
-  assert.ok(s.siege.fires['5,6'], 'caught on the first spread');
+  assert.ok(!s.siege.fires['5,6'] && s.siege.scorch['5,6'] === 1, 'scorched once');
+  R._endRound(s);
+  assert.ok(s.siege.fires['5,6'], 'caught on the second spread');
 });
 
 test('fire spreads across diagonals, never onto plains, and picks among neighbours at random', () => {
