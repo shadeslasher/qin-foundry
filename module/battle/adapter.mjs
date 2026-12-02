@@ -196,7 +196,7 @@ export function buildState(battle, { useLastPosition = null, terrainFor = null }
   if (tiles && battle.tileOverrides && Object.keys(battle.tileOverrides).length) { s.map.tiles = { ...tiles }; for (const [k, o] of Object.entries(battle.tileOverrides)) if (o?.tile) s.map.tiles[k] = o.tile; }
   // city gates live with the battle (owners, locked/open/broken/burned); a new battle starts from the map
   if (tiles && !(s.siege?.gates?.length)) {
-    const gates = gatesFromMap(bm);
+    const gates = gatesFromMap(bm, scene.getFlag?.(SYSTEM_ID, "gateOwners") ?? {});
     if (gates.length) s.siege = { ladders: [], dropped: [], ...(s.siege ?? {}), gates };
   }
   const officers = new Map();

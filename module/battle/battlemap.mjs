@@ -64,8 +64,10 @@ export function decodeTiles(flag) {
  * files without gate structures, gate squares paired with a neighbour along the wall. All start friendly-owned
  * and locked (unless the file says open); the GM changes owners in the Battle panel.
  */
-export function gatesFromMap(flag) {
+export function gatesFromMap(flag, owners = {}) {
   if (!flag?.terrain) return [];
+  // which way each gate faces (the outside), from the map generator (David, 2026-12-02); a GM's choice of owner saved with the scene
+  const facings = new Map((flag.structures ?? []).filter(s => s.type === "city-gate" && s.squares?.length && s.facing).map(s => [s.squares.map(q => q.join(",")).sort().join(";"), s.facing]));
   const { cols } = flag;
   const isGate = (i) => (flag.overlays?.[i] ?? []).includes("city-gate");
   const openAt = (x, y) => !!flag.extras?.[y * cols + x]?.gateOpen;
@@ -80,7 +82,13 @@ export function gatesFromMap(flag) {
       groups.push(sq);
     });
   }
-  return groups.map((squares, n) => ({ id: `g${n + 1}`, squares, owner: "friendly", state: squares.some(([x, y]) => openAt(x, y)) ? "open" : "locked", maxHp: 80 * squares.length, hp: 80 * squares.length }));
+  return groups.map((squares, n) => {
+    const key = squares.map(q => q.join(",")).sort().join(";"), f = facings.get(key);
+    const owner = owners[key] ?? owners[squares[0].join(",")] ?? "friendly";
+    const g = { id: `g${n + 1}`, squares, owner: owner === "enemy" ? "enemy" : "friendly", state: squares.some(([x, y]) => openAt(x, y)) ? "open" : "locked", maxHp: 80 * squares.length, hp: 80 * squares.length };
+    if (f && (f.dx || f.dy)) g.facing = { dx: Math.sign(f.dx || 0), dy: Math.sign(f.dy || 0) };
+    return g;
+  });
 }
 
 /* ------------------------------------------------------------ Foundry: import a file as a new scene */

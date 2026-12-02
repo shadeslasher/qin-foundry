@@ -286,3 +286,25 @@ test('cavalry can\'t pick up dropped siege equipment (David, 2026-12-02)', () =>
   assert.ok(!R.act(s, P1, { type: 'pickUpEquipment', unitId: c.id }).ok);
   assert.strictEqual(c.carry || null, null);
 });
+
+test('a gate that faces a way: the city behind it is inside even when it runs to the map edge (David, 2026-12-02)', () => {
+  const s = R.newState(); s.players.p1 = { name: 'Alice' };
+  s.map.cols = 10; s.map.rows = 8; s.map.tiles = {};
+  for (let x = 0; x < 10; x++) for (let y = 0; y < 8; y++) s.map.tiles[x + ',' + y] = { terrain: x < 5 ? 'paving' : 'plains', ...(x === 5 ? { overlays: ['city-wall'] } : {}) };
+  s.map.tiles['5,3'].overlays = ['city-gate']; s.map.tiles['5,4'].overlays = ['city-gate'];
+  s.siege = { ladders: [], dropped: [], gates: [{ id: 'g1', squares: [[5, 3], [5, 4]], owner: 'enemy', state: 'locked' }] };
+  assert.ok(!R.insideCity(s, 2, 2), 'without a facing: the city reaches the map edge, so nothing is inside');
+  const t = { ...s, _inside: undefined, siege: { ...s.siege, gates: [{ ...s.siege.gates[0], facing: { dx: 1, dy: 0 } }] } };
+  assert.ok(R.insideCity(t, 2, 2) && R.insideCity(t, 0, 7), 'facing east: everything west of the wall is inside');
+  assert.ok(!R.insideCity(t, 8, 3), 'the open ground east of it is outside');
+});
+
+test('gates from the map keep their facing and a saved owner (David, 2026-12-02)', async () => {
+  const { gatesFromMap } = await import('../module/battle/battlemap.mjs');
+  const flag = { cols: 4, rows: 4, terrain: new Array(16).fill('plains'), overlays: { 5: ['city-gate'], 9: ['city-gate'] }, extras: {},
+    structures: [{ type: 'city-gate', size: 2, squares: [[1, 1], [1, 2]], facing: { dir: 'E', dx: 1, dy: 0 } }] };
+  const [g] = gatesFromMap(flag, { '1,1;1,2': 'enemy' });
+  assert.deepStrictEqual(g.facing, { dx: 1, dy: 0 });
+  assert.strictEqual(g.owner, 'enemy');
+  assert.strictEqual(gatesFromMap(flag)[0].owner, 'friendly');
+});

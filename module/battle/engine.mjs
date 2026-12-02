@@ -378,6 +378,21 @@ const stairsAt = (s, x, y) => overlaysAt(s, x, y).includes('stairs');
 /** Squares inside the city walls: everything the map edge can't reach without crossing a wall, gate or tower. */
 function insideSet(s) {
   if (s._inside) return s._inside;
+  // gates that say which way they face (David, 2026-12-02): inside is what the gate's inner side reaches without crossing a
+  // wall, gate or tower (so cities that run to the map's edge still have an inside); a gate whose two sides join is ignored
+  const faced = (s.siege?.gates ?? []).filter(g => g.facing && (g.facing.dx || g.facing.dy));
+  if (faced.length && s.map.tiles) {
+    const reach = (starts) => { const seen = new Set(), q = [...starts];
+      while (q.length) { const [x, y] = q.pop(), k = x + ',' + y; if (seen.has(k) || !inBounds(s, x, y) || isWallish(s, x, y)) continue; seen.add(k); for (const [dx, dy] of ORTHO) q.push([x + dx, y + dy]); }
+      return seen; };
+    const inside = new Set();
+    for (const g of faced) {
+      const ins = reach(g.squares.map(([x, y]) => [x - g.facing.dx, y - g.facing.dy])), outs = g.squares.map(([x, y]) => (x + g.facing.dx) + ',' + (y + g.facing.dy));
+      if (outs.some(k => ins.has(k))) continue;
+      for (const k of ins) inside.add(k);
+    }
+    if (inside.size) return (s._inside = inside);
+  }
   const out = new Set();
   if (!s.map.tiles || !Object.values(s.map.tiles).some(t => (t.overlays || []).some(o => o === 'city-wall' || o === 'city-gate' || o === 'fortress-tower'))) return (s._inside = out);
   const { cols, rows } = s.map, seen = new Set(), q = [];

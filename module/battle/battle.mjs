@@ -349,6 +349,11 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
     this.element.querySelectorAll("input[data-rz-round]").forEach(inp => inp.addEventListener("change", () => setZoneRound(inp.dataset.rzRound, inp.value)));
     this.element.querySelectorAll("select[data-gate]").forEach(sel => sel.addEventListener("change", () => {
       battleRequest({ type: "setGate", gateId: sel.dataset.gate, [sel.dataset.field]: sel.value });
+      // the owner is remembered with the scene, so the next battle on this map starts with it (David, 2026-12-02)
+      if (sel.dataset.field === "owner" && game.user.isGM && canvas.scene) {
+        const g = (getBattle().siege?.gates ?? []).find(x => x.id === sel.dataset.gate);
+        if (g) canvas.scene.setFlag(SYSTEM_ID, "gateOwners", { ...(canvas.scene.getFlag(SYSTEM_ID, "gateOwners") ?? {}), [g.squares.map(q => q.join(",")).sort().join(";")]: sel.value });
+      }
     }));
   }
 
