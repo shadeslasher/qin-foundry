@@ -1,5 +1,5 @@
 {{#*inline "objectivesCard"}}
-  <div class="qin-card qin-obj-card"><h4>Victory &amp; defeat</h4>
+  <div class="qin-card qin-obj-card"><h4>Victory &amp; defeat{{#if objCard.mid}} <span class="qin-obj-lock">Battle in progress</span>{{/if}}</h4>
     <div class="qin-obj-grp v"><i class="fa-solid fa-flag"></i> Victory <span class="qin-muted">complete all</span></div>
     <ul class="qin-obj-rows">
       {{#each objCard.victory}}{{> objRow}}{{else}}<li class="qin-muted qin-obj-none">No victory conditions: the battle won't end in victory by itself.</li>{{/each}}
@@ -11,11 +11,16 @@
       <li class="qin-obj-row always"><span class="qin-obj-sw" style="border-color:#8a8578"></span><span class="qin-obj-what">All player units routed (always)</span><span></span></li>
     </ul>
     <select class="qin-obj-add" data-obj-add="defeat"><option value="">+ Add defeat condition…</option>{{#each objCard.defeatTypes}}<option value="{{k}}">{{label}}</option>{{/each}}</select>
+    {{#if objCard.mid}}
+    <div class="qin-btns qin-obj-btns"><button type="button" data-action="objDiscard" {{#unless objCard.dirty}}disabled{{/unless}}>Discard changes</button><button type="button" data-action="objAnnounce" class="qin-primary" {{#unless objCard.dirty}}disabled{{/unless}}>Announce changes</button></div>
+    <p class="qin-muted">Edits take effect when you press <b>Announce changes</b>. Conditions already in progress keep their progress; new ones start in round {{objCard.round}}.</p>
+    {{else}}
     <p class="qin-muted">Saved with this scene. Players see the conditions in the top right once the battle starts.</p>
+    {{/if}}
   </div>
 {{/inline}}
 {{#*inline "objRow"}}
-  <li class="qin-obj-row{{#if paired}} paired{{/if}}"><span class="qin-obj-sw" style="border-color:{{color}}{{#if escape}};background:rgba(255,79,168,.45){{/if}}"></span>
+  <li class="qin-obj-row{{#if paired}} paired{{/if}}{{#if isNew}} new{{/if}}{{#if done}} done{{/if}}"><span class="qin-obj-sw" style="border-color:{{color}}{{#if escape}};background:rgba(255,79,168,.45){{/if}}"></span>
     <span class="qin-obj-what"><b>{{label}}</b>
       {{#if needsUnits}}<span class="qin-obj-chip">{{units}}</span><button type="button" data-action="objPick" data-id="{{id}}" data-kind="units" class="{{#if pickingUnits}}qin-on{{/if}}">{{#if pickingUnits}}<i class="fa-solid fa-check"></i> Done{{else}}<i class="fa-solid fa-crosshairs"></i> Pick units{{/if}}</button>{{/if}}
       {{#if needsTile}}<span class="qin-obj-chip">{{tile}}</span>{{#unless paired}}<button type="button" data-action="objPick" data-id="{{id}}" data-kind="tile" class="{{#if pickingTile}}qin-on{{/if}}"><i class="fa-solid fa-crosshairs"></i> Pick tile</button>{{/unless}}{{/if}}
@@ -24,6 +29,7 @@
         <button type="button" data-action="objExtract" data-mode="paint" class="{{#if (eq @root.objCard.brush "paint")}}qin-on{{/if}}"><i class="fa-solid fa-paintbrush"></i> Paint</button>
         <button type="button" data-action="objExtract" data-mode="erase" class="{{#if (eq @root.objCard.brush "erase")}}qin-on{{/if}}"><i class="fa-solid fa-eraser"></i> Erase</button>{{/if}}
       {{#if paired}}<span class="qin-muted">(goes with the Hold)</span>{{/if}}
+      {{#if done}}<span class="qin-obj-done"><i class="fa-solid fa-check"></i> done</span>{{/if}}
     </span>
     {{#if paired}}<span></span>{{else}}<a data-action="objRemove" data-id="{{id}}" title="Remove"><i class="fa-solid fa-xmark"></i></a>{{/if}}
   </li>

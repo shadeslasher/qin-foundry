@@ -411,8 +411,9 @@ export function strategy(s0, side) {
   // units that got away; their units go where the battle is still open
   const burnt = s.siege?.burnt || {}, escaped = new Set(st.escaped || []);
   const ok = (c) => (c.area?.length ? 'area:' + c.x + ',' + c.y : c.x + ',' + c.y); // a whole object's record (objectives.mjs objKey)
-  const settled = (c, k) => (c.type === 'seize' && k && st.playerEnded?.[ok(c)]) || (c.type === 'burn' && k && (c.area?.length ? c.area : [[c.x, c.y]]).some(([x, y]) => burnt[x + ',' + y]))
-    || (c.type === 'hold' && ((k && st.enemyEnded?.[ok(c)]) || done >= (Number(c.rounds) || 0)))
+  const since = (m, c) => { const v = m?.[ok(c)]; return !!v && (v === true ? 0 : Number(v) || 0) >= (Number(c.fromRound) || 0); }; // conditions added mid-battle count from their own round
+  const settled = (c, k) => (c.type === 'seize' && k && since(st.playerEnded, c)) || (c.type === 'burn' && k && (c.area?.length ? c.area : [[c.x, c.y]]).some(([x, y]) => burnt[x + ',' + y]))
+    || (c.type === 'hold' && ((k && since(st.enemyEnded, c)) || done - Math.max(0, (Number(c.fromRound) || 0) - 1) >= (Number(c.rounds) || 0)))
     || (c.type === 'escape' && (c.unitIds || []).every(id => escaped.has(id)));
   // how much each square matters (David, 2026-11-11): squares that decide the battle, and a Hold close to done,
   // get more of the army; extraction squares share their weight
@@ -441,7 +442,7 @@ export function strategy(s0, side) {
   }
   for (const c of o.defeat || []) {
     const k = c.x !== undefined && c.x !== null ? tileKey(c) : null;
-    if (c.type === 'tileSeized' && k && st.enemyEnded?.[c.area?.length ? 'area:' + c.x + ',' + c.y : k]) continue;
+    if (c.type === 'tileSeized' && k && since(st.enemyEnded, c)) continue;
     if (c.type === 'tileSeized' && !pairedHold.has(c.pair)) weigh(k, 1.5); // losing it loses the battle
     if (enemySide) switch (c.type) {
       case 'unitRouted': for (const id of c.unitIds || []) hunt.add(id); aggr += 0.15; break;

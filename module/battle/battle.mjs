@@ -11,7 +11,7 @@ import { importBattleMap } from "./battlemap.mjs";
 import { deployListState, deployUnit, undeployUnit } from "./deploy-drop.mjs";
 import { deployCardState, startZoneBrush, clearZones, confirmZones, discardZones, savedZones } from "./deploy.mjs";
 import { reinforceCardState, newZone, removeZone, startReinforceBrush, arriveNow, setZoneRound, toggleZoneShown } from "./reinforce.mjs";
-import { objectivesCardState, addCondition, removeCondition, setRounds, startPick, startExtractionBrush } from "./objectives-ui.mjs";
+import { objectivesCardState, addCondition, removeCondition, setRounds, startPick, startExtractionBrush, announceObjectiveChanges, discardObjectiveChanges } from "./objectives-ui.mjs";
 
 const QUERY = `${SYSTEM_ID}.battle`;
 const PHASE_NAME = { over: "Battle over", tactics: "Tactics", setup: "Setup", start: "Start of round", officer: "Officer phase", officerless: "Officer-less phase", final: "Final pass" };
@@ -137,6 +137,8 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
       objPick: (ev, el) => startPick(el.dataset.id, el.dataset.kind),
       objRemove: (ev, el) => removeCondition(el.dataset.id),
       objExtract: (ev, el) => startExtractionBrush(el.dataset.mode),
+      objAnnounce: () => announceObjectiveChanges(),
+      objDiscard: () => discardObjectiveChanges(),
       fogToggle: async function () {
         const sc = canvas.scene; if (!sc || !game.user.isGM) return;
         const on = !sc.getFlag(SYSTEM_ID, "fogOfWar");
@@ -186,6 +188,8 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
     if (game.user.isGM && canvas.scene && (!battle.active || (battle.sceneId === canvas.scene.id && battle.turn?.phase === "setup"))) {
       ctx.deploy = deployCardState();
       ctx.objCard = objectivesCardState(); // victory and defeat conditions, saved with the scene
+    } else if (game.user.isGM && canvas.scene && battle.active && battle.sceneId === canvas.scene.id) {
+      ctx.objCard = objectivesCardState(); // mid-battle: edited as a draft, announced to everyone (David, 2026-12-02)
     }
     if (!battle.active) {
       // players only see the units they control; the GM sees every unit

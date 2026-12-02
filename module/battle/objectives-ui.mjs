@@ -47,8 +47,62 @@ export function objectivesOf(scene = canvas.scene) {
 }
 async function saveObjectives(o, scene = canvas.scene) {
   if (!game.user.isGM || !scene) return;
+  if (midBattle(scene)) { draft = { sceneId: scene.id, o }; onChange(); return; } // held until the GM announces it (2026-12-02)
   await scene.update({ [`flags.${SYSTEM_ID}.${OBJECTIVES_FLAG}`]: o });
   drawObjectiveMarkers(); renderTracker(); onChange();
+}
+
+/* ------------------------------------------------------------ changing objectives mid-battle (David, 2026-12-02) */
+// The GM edits a draft; nothing changes for the battle until "Announce changes" saves it, shows everyone the
+// "Objectives changed" banner and posts what changed to chat. Conditions added mid-battle start from that round.
+const NEWS_FLAG = "objectivesNews";
+let draft = null; // { sceneId, o }
+function midBattle(scene = canvas.scene) {
+  const b = getBattle();
+  return !!scene && b.active && b.sceneId === scene.id && !!b.turn?.phase && b.turn.phase !== "setup";
+}
+/** The objectives the GM is editing: the draft mid-battle, the scene's saved ones otherwise. */
+function editObjectives(scene = canvas.scene) {
+  if (!midBattle(scene)) { draft = null; return objectivesOf(scene); }
+  if (!draft || draft.sceneId !== scene.id) draft = { sceneId: scene.id, o: objectivesOf(scene) };
+  return foundry.utils.deepClone(draft.o);
+}
+const condIds = (o) => new Set([...(o.victory ?? []), ...(o.defeat ?? [])].map(c => c.id));
+function draftChanged(scene = canvas.scene) {
+  if (!draft || draft.sceneId !== scene?.id) return false;
+  return JSON.stringify(draft.o) !== JSON.stringify(objectivesOf(scene));
+}
+export function discardObjectiveChanges() { draft = null; stopPick(); stopBrush(); onChange(); }
+export async function announceObjectiveChanges(scene = canvas.scene) {
+  if (!game.user.isGM || !draft || draft.sceneId !== scene?.id) return;
+  stopPick(); stopBrush();
+  const live = objectivesOf(scene), o = draft.o, n = namesFor(scene), round = Math.max(1, getBattle().turn?.round || 1);
+  const before = condIds(live), now = condIds(o);
+  for (const c of [...o.victory, ...o.defeat]) if (!before.has(c.id)) c.fromRound = round; // new: starts this round
+  const shown = (c) => !c.pair; // a Hold's paired "tile seized" goes with it
+  const added = [...o.victory, ...o.defeat].filter(c => !before.has(c.id) && shown(c));
+  const removed = [...live.victory, ...live.defeat].filter(c => !now.has(c.id) && shown(c));
+  const changed = [...o.victory, ...o.defeat].filter(c => before.has(c.id) && shown(c)
+    && JSON.stringify(c) !== JSON.stringify([...live.victory, ...live.defeat].find(x => x.id === c.id)));
+  const line = (c) => describe(c, n);
+  const news = { round, at: Date.now(), added: added.map(c => c.id),
+    text: [...added.map(c => "New: " + line(c)), ...changed.map(c => "Changed: " + line(c)), ...removed.map(c => "Removed: " + line(c))] };
+  draft = null;
+  await scene.update({ [`flags.${SYSTEM_ID}.${OBJECTIVES_FLAG}`]: o, [`flags.${SYSTEM_ID}.${NEWS_FLAG}`]: news });
+  const li = (arr, what) => arr.length ? `<p><b>${what}:</b> ${arr.map(c => esc(line(c))).join("; ")}</p>` : "";
+  await ChatMessage.create({ speaker: { alias: "Battle" }, content: `<div class="qin-obj-news"><h3>Objectives changed (round ${round})</h3>${li(added, "Added")}${li(changed, "Changed")}${li(removed, "Removed")}${!added.length && !changed.length && !removed.length ? "<p>No changes.</p>" : ""}</div>` });
+  drawObjectiveMarkers(); renderTracker(); onChange();
+}
+/** Everyone: the gold "Objectives changed" banner. */
+export function playObjectivesChanged(news) {
+  document.getElementById("qin-obj-changed")?.remove();
+  const el = document.createElement("div");
+  el.id = "qin-obj-changed"; el.className = "qin-obj-changed";
+  const lines = (news?.text ?? []).slice(0, 3).map(t => `<div class="s">${esc(t)}</div>`).join("");
+  el.innerHTML = `<div class="band"><div class="t">Objectives changed</div>${lines}</div>`;
+  document.body.appendChild(el);
+  try { playMoment("Condition shown", { minGap: 0 }); } catch { /* no sound */ }
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 700); }, 3600);
 }
 const newId = () => foundry.utils.randomID?.(8) ?? Math.random().toString(36).slice(2, 10);
 
@@ -70,7 +124,9 @@ function namesFor(scene) {
 /* ------------------------------------------------------------ the battle panel card (GM, before the battle) */
 
 export function objectivesCardState(scene = canvas.scene) {
-  const o = objectivesOf(scene), n = namesFor(scene);
+  const mid = midBattle(scene), o = editObjectives(scene), n = namesFor(scene);
+  const live = objectivesOf(scene), liveIds = condIds(live);
+  const ev = mid ? currentEval(scene, live) : null, doneIds = new Set(ev ? ev.victory.filter(r => r.done).map(r => r.id) : []);
   const row = (side, c) => {
     const T = (side === "victory" ? VICTORY_TYPES : DEFEAT_TYPES)[c.type] ?? {};
     const picking = pick && pick.condId === c.id;
@@ -80,6 +136,7 @@ export function objectivesCardState(scene = canvas.scene) {
       tile: T.needs === "tile" ? (c.x === undefined || c.x === null ? "none picked" : c.area?.length ? `${AREA_NAMES[c.areaType] ?? "Object"} (${c.area.length} squares) · ${c.x}, ${c.y}` : `${n.tileName(c.x, c.y) || "Tile"} · ${c.x}, ${c.y}`) : null,
       needsUnits: T.needs === "units", needsTile: T.needs === "tile", rounds: T.rounds ? (c.rounds ?? 1) : null,
       escape: c.type === "escape", paired: !!c.pair, pickingUnits: picking && pick.kind === "units", pickingTile: picking && pick.kind === "tile",
+      isNew: mid && !liveIds.has(c.id), done: doneIds.has(c.id),
     };
   };
   return {
@@ -88,11 +145,12 @@ export function objectivesCardState(scene = canvas.scene) {
     victoryTypes: Object.entries(VICTORY_TYPES).map(([k, v]) => ({ k, label: v.label })),
     defeatTypes: Object.entries(DEFEAT_TYPES).map(([k, v]) => ({ k, label: v.label })),
     extraction: o.extraction.length, brush: extractBrush?.mode ?? null,
+    mid, dirty: mid && draftChanged(scene), round: mid ? Math.max(1, getBattle().turn?.round || 1) : null,
   };
 }
 
 export async function addCondition(side, type) {
-  const o = objectivesOf();
+  const o = editObjectives();
   const T = (side === "victory" ? VICTORY_TYPES : DEFEAT_TYPES)[type]; if (!T) return;
   const c = { id: newId(), type };
   if (T.needs === "units") c.unitIds = [];
@@ -107,7 +165,7 @@ export async function addCondition(side, type) {
 }
 
 export async function removeCondition(id) {
-  const o = objectivesOf();
+  const o = editObjectives();
   o.victory = o.victory.filter(c => c.id !== id);
   o.defeat = o.defeat.filter(c => c.id !== id && c.pair !== id);
   if (pick?.condId === id) stopPick();
@@ -115,7 +173,7 @@ export async function removeCondition(id) {
 }
 
 export async function setRounds(id, rounds) {
-  const o = objectivesOf();
+  const o = editObjectives();
   const c = [...o.victory, ...o.defeat].find(c => c.id === id); if (!c) return;
   c.rounds = Math.max(1, Math.round(Number(rounds) || 1));
   await saveObjectives(o);
@@ -157,7 +215,7 @@ export function startPick(condId, kind) {
     ev.stopPropagation(); ev.stopImmediatePropagation(); ev.preventDefault();
     if (ev.button === 2) return stopPick();
     if (ev.button !== 0) return;
-    const p = canvasPoint(ev), o = objectivesOf();
+    const p = canvasPoint(ev), o = editObjectives();
     const c = [...o.victory, ...o.defeat].find(c => c.id === condId);
     if (!c) return stopPick();
     if (kind === "units") {
@@ -211,7 +269,7 @@ export function startExtractionBrush(mode) {
   if (extractBrush?.mode === mode) { stopBrush(); onChange(); return; }
   stopPick(); stopBrush();
   const view = canvas.app.view, size = gridSize();
-  const tiles = new Set(objectivesOf().extraction);
+  const tiles = new Set(editObjectives().extraction);
   let painting = false;
   const apply = (ev) => {
     const p = canvasPoint(ev), k = `${Math.floor(p.x / size)},${Math.floor(p.y / size)}`;
@@ -230,7 +288,7 @@ export function startExtractionBrush(mode) {
   const up = async () => {
     if (!painting) return;
     painting = false;
-    const o = objectivesOf(); o.extraction = [...tiles].sort();
+    const o = editObjectives(); o.extraction = [...tiles].sort();
     await saveObjectives(o);
   };
   const key = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); stopBrush(); onChange(); } };
@@ -418,8 +476,11 @@ export function renderTracker() {
     return r.note ? esc(r.note) : "—";
   };
   const timer = (r, color) => (r.type === "survive" || r.type === "turnLimit") && r.of ? `<span class="qin-obj-timer"><i style="width:${Math.min(100, 100 * (r.n ?? 0) / r.of)}%;background:${color}"></i></span>` : "";
+  const news = scene.getFlag(SYSTEM_ID, NEWS_FLAG), rnd = b.turn?.round ?? 0;
+  const fresh = new Set(news && rnd <= (news.round ?? 0) + 1 ? news.added ?? [] : []); // marked NEW until the next round ends
   const line = (r, types, cls = "") => {
     const c = byId.get(r.id) ?? { type: r.type };
+    if (fresh.has(r.id)) cls += " new";
     const T = types[r.type], color = hex(T?.color ?? 0x8a8578);
     const state = r.done ? "done" : r.failed ? "failed" : r.triggered ? "triggered" : "";
     const go = targetOf(c, scene) ? ` data-locate="${esc(r.id)}" title="Show on the map"` : "";
@@ -471,6 +532,8 @@ export function registerObjectives() {
   Hooks.on("canvasReady", () => { stopPick(); stopBrush(); drawObjectiveMarkers(); renderTracker(); });
   Hooks.on("updateScene", (scene, change) => {
     if (scene.id === canvas.scene?.id && foundry.utils.hasProperty(change, `flags.${SYSTEM_ID}`)) { drawObjectiveMarkers(); renderTracker(); }
+    const news = foundry.utils.getProperty(change, `flags.${SYSTEM_ID}.${NEWS_FLAG}`);
+    if (news && scene.id === canvas.scene?.id && midBattle(scene)) playObjectivesChanged(news); // objectives changed mid-battle
   });
   Hooks.on("updateToken", (doc, change) => { if (doc.parent?.id === canvas.scene?.id && ("x" in change || "y" in change || "hidden" in change)) drawObjectiveMarkers(); });
   Hooks.on("updateActor", (actor, change) => { // a unit's officer changed: conditions show the officer's name

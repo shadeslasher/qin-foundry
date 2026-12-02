@@ -1783,15 +1783,16 @@ const BATTLE_PHASES = ['tactics', 'start', 'officer', 'officerless', 'final'];
 function trackEndOfTurn(s, u) {
   if (!alive(u)) return;
   const st = objState(s), k = u.x + ',' + u.y, al = alliance(u.side);
-  if (al === 'player') st.playerEnded[k] = true; // players and their allies
-  if (al === 'enemy') st.enemyEnded[k] = true;
+  const rd = Math.max(1, s.turn?.round || 1); // the round it happened (conditions added mid-battle count from their own round)
+  if (al === 'player') st.playerEnded[k] = rd; // players and their allies
+  if (al === 'enemy') st.enemyEnded[k] = rd;
   // objects bigger than a square: seized when a unit ends its turn inside with no hostile unit inside (David, 2026-11-30)
   for (const c of [...(s.objectives?.victory ?? []), ...(s.objectives?.defeat ?? [])]) {
     if (!c.area?.length || !c.area.some(([x, y]) => x === u.x && y === u.y)) continue;
     const inside = liveUnits(s).filter(o => c.area.some(([x, y]) => x === o.x && y === o.y));
     if (inside.some(o => hostile(o, u))) continue;
-    if (al === 'player') st.playerEnded[objKey(c)] = true;
-    if (al === 'enemy') st.enemyEnded[objKey(c)] = true;
+    if (al === 'player') st.playerEnded[objKey(c)] = rd;
+    if (al === 'enemy') st.enemyEnded[objKey(c)] = rd;
   }
   const mustEscape = (s.objectives?.victory ?? []).some(c => c.type === 'escape' && (c.unitIds ?? []).includes(u.id));
   if (mustEscape && (s.objectives?.extraction ?? []).includes(k)) {

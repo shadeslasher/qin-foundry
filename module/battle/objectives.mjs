@@ -38,6 +38,12 @@ const key = (c) => `${c.x},${c.y}`;
 export const areaOf = (c) => (c.area?.length ? c.area : [[c.x, c.y]]);
 export const objKey = (c) => (c.area?.length ? `area:${c.x},${c.y}` : key(c));
 const routed = (u) => !u || u.status === "surrendered" || u.status === "defeated";
+/** When a square was last ended on (true from older battles counts as before any round), and the round a condition
+ *  added mid-battle starts from (David, 2026-12-02: conditions added mid-battle start fresh). */
+const endedAt = (v) => (v === true ? 0 : Number(v) || 0);
+const since = (c) => Number(c.fromRound) || 0;
+const roundsSince = (s, c) => Math.max(0, (s.roundsDone ?? 0) - Math.max(0, since(c) - 1));
+const tileSince = (m, c) => !!m?.[objKey(c)] && endedAt(m[objKey(c)]) >= since(c);
 
 /** Is there anything set up? (The tracker shows whenever a battle runs; this says whether there are custom conditions.) */
 export const hasObjectives = (o) => !!(o && ((o.victory?.length ?? 0) + (o.defeat?.length ?? 0)));
@@ -67,7 +73,7 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
         r.done = enemies.length > 0 && r.n === enemies.length;
         break;
       }
-      case "seize": r.done = !!s.playerEnded?.[objKey(c)]; break;
+      case "seize": r.done = tileSince(s.playerEnded, c); break;
       case "burn": {
         const sq = areaOf(c).map(([x, y]) => `${x},${y}`), lit = sq.map(k => fires[k]).filter(Boolean);
         r.done = sq.some(k => burnt[k]) && !lit.length; // a whole object: burnt once nothing in it still burns
@@ -75,13 +81,13 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
         break;
       }
       case "hold":
-        r.n = Math.min(s.roundsDone ?? 0, c.rounds ?? 0); r.of = c.rounds ?? 0;
-        r.failed = !!s.enemyEnded?.[objKey(c)];
-        r.done = !r.failed && (s.roundsDone ?? 0) >= (c.rounds ?? 0);
+        r.n = Math.min(roundsSince(s, c), c.rounds ?? 0); r.of = c.rounds ?? 0;
+        r.failed = tileSince(s.enemyEnded, c);
+        r.done = !r.failed && roundsSince(s, c) >= (c.rounds ?? 0);
         break;
       case "survive":
-        r.n = Math.min(s.roundsDone ?? 0, c.rounds ?? 0); r.of = c.rounds ?? 0;
-        r.done = (s.roundsDone ?? 0) >= (c.rounds ?? 0);
+        r.n = Math.min(roundsSince(s, c), c.rounds ?? 0); r.of = c.rounds ?? 0;
+        r.done = roundsSince(s, c) >= (c.rounds ?? 0);
         break;
       case "escape": {
         const ids = c.unitIds ?? [];
@@ -97,10 +103,10 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
     const r = { id: c.id, type: c.type, triggered: false, n: null, of: null, pair: c.pair ?? null };
     switch (c.type) {
       case "unitRouted": r.triggered = (c.unitIds ?? []).some(id => routed(byId.get(id)) && !escaped.has(id)); break;
-      case "tileSeized": r.triggered = !!s.enemyEnded?.[objKey(c)]; break;
+      case "tileSeized": r.triggered = tileSince(s.enemyEnded, c); break;
       case "turnLimit":
-        r.n = Math.min(s.roundsDone ?? 0, c.rounds ?? 0); r.of = c.rounds ?? 0;
-        r.triggered = (s.roundsDone ?? 0) >= (c.rounds ?? 0);
+        r.n = Math.min(roundsSince(s, c), c.rounds ?? 0); r.of = c.rounds ?? 0;
+        r.triggered = roundsSince(s, c) >= (c.rounds ?? 0);
         break;
     }
     return r;

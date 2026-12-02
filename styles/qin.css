@@ -1651,3 +1651,19 @@ a.qin-pr-rank .fa-pen { opacity: .6; }
 .qin-give .qin-gu-foot { border-top: 1px solid rgba(201,165,74,.35); padding-top: 8px; margin-top: 6px; display: grid; gap: 5px; }
 .qin-give .qin-gu-foot label { display: flex; gap: 6px; align-items: center; }
 .qin-give .qin-gu-foot p { margin: 0; font-size: 12px; }
+
+/* changing objectives mid-battle (David, 2026-12-02) */
+.qin-obj-card h4 .qin-obj-lock { font-size: 0.75em; font-weight: normal; background: #fff3d6; border: 1px solid #d9a441; color: #7a5410; border-radius: 3px; padding: 0 5px; margin-left: 6px; }
+.qin-obj-row.new { border-color: #3a9a4a; background: rgba(58,154,74,.14); }
+.qin-obj-row.done { opacity: .65; }
+.qin-obj-done { font-size: 0.85em; color: #2f6b38; font-weight: bold; }
+.qin-obj-btns { display: flex; gap: 6px; margin-top: 8px; } .qin-obj-btns button { flex: 1; }
+.qin-obj-tracker li.new > span:nth-child(2)::before { content: "NEW "; font-size: 10px; font-weight: bold; color: #ffd04a; letter-spacing: .05em; }
+.qin-obj-tracker li.new { color: #ffe08a; }
+.qin-obj-changed { position: fixed; left: 0; right: 0; top: 30%; z-index: 100; display: flex; justify-content: center; pointer-events: none; animation: qinObjIn .5s ease-out; }
+.qin-obj-changed .band { width: 620px; text-align: center; padding: 14px 0; background: linear-gradient(90deg, transparent, rgba(30,26,20,.92) 18%, rgba(30,26,20,.92) 82%, transparent); border-top: 1px solid #c9b48a; border-bottom: 1px solid #c9b48a; }
+.qin-obj-changed .t { font-size: 24px; letter-spacing: .3em; color: #f0d98a; text-transform: uppercase; }
+.qin-obj-changed .s { font-size: 15px; color: #e8e2d0; margin-top: 4px; }
+.qin-obj-changed.out { opacity: 0; transition: opacity .6s; }
+@keyframes qinObjIn { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }
+.qin-obj-news h3 { margin: 0 0 4px; font-size: 1.05em; color: #7a5410; }
