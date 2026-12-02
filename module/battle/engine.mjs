@@ -1821,7 +1821,7 @@ function settleLoop(s, opts) {
       SK.onFall(s, u); // officers' battlefield skills: allyFalls / enemyFalls
       // Levy: loses 5 morale when an adjacent ally surrenders or is destroyed (other units don't)
       for (const n of liveUnits(s)) {
-        if (trait(n, 'levy') && friendly(n, u) && manhattan(n, u) === 1 && !SK.flag(s, n, 'noRoutLoss') && !(SK.flag(s, n, 'routLossNear') && manhattan(n, u) > Number(SK.flag(s, n, 'routLossNear')))) {
+        if (trait(n, 'levy') && friendly(n, u) && manhattan(n, u) === 1 && !(SK.flag(s, n, 'routLossNear') && manhattan(n, u) > Number(SK.flag(s, n, 'routLossNear')))) {
           n.morale = clamp(n.morale - 5, 0, 100);
           log(s, n.name + ' loses 5 morale (Levy: adjacent ally ' + ended.replace('is ', '') + ').');
         }

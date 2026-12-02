@@ -331,7 +331,7 @@ export function stat(s, u, name, ctx = {}) {
 // David, 2026-11-24: the AI should stand units where officers' passives (and actives about to be used) help them, without
 // letting that overrule the objective. Weights are the battlefield-skill budget's costs (claude/skill-budget.md).
 const AURA_W = { command: 2, attack: 1.5, commandAtk: 1.5, commandDef: 1, meleeDef: 1, rangedDef: 0.5, range: 1, armor: 1.5, pen: 2,
-  damage: 2, damageTaken: -1.5, enemyLoss: 0.5, enemyLossAtk: 0.5, moraleLossLess: 0.5, checkpointLess: 0.5, resist: 0.5 };
+  damage: 2, damageTaken: -1.5, enemyLoss: 0.5, enemyLossAtk: 0.5, moraleLossLess: 0.5, checkpointLess: 0.5 };
 /** Budget points of officers' battlefield-skill mods reaching u where it stands (negative for enemy debuffs). Conditional mods count half. */
 export function skillWorthAt(s, u) {
   let v = 0;
@@ -1138,7 +1138,7 @@ export function contest(s, src, t, aspect) {
   const so = E.officerOf(s, src), to = E.officerOf(s, t);
   const asp = (o) => (aspect && o && o.aspects && o.aspects[String(aspect).toLowerCase()]) || 0;
   const a = E.yinYang().value + ((so && so.command) || 0) + asp(so) + stat(s, src, 'contestAtk') + stat(s, src, 'contestNext');
-  const d = E.yinYang().value + ((to && to.command) || 0) + asp(to) + stat(s, t, 'resist') + stat(s, t, 'contestNext');
+  const d = E.yinYang().value + ((to && to.command) || 0) + asp(to) + stat(s, t, 'contestNext');
   for (const u of [src, t]) dropBuffs(u, b => b.until.kind === 'contest'); // "+N on its next contested roll": used now
   return a >= d;
 }
@@ -1334,7 +1334,7 @@ const STATUS_TEXT = { cantMove: "can't move", cantAttack: "can't attack", cantMo
   isolated: 'gets nothing from allied traits and abilities', cantAttackNearSource: "can't attack his unit or units next to it", noTactics: "can't set off tactics", noOverwatchAgainst: "overwatch can't target it", cantMoveAway: "can't move away", cantApproachSource: "can't move closer to his unit",
   moveOrAttack: 'can move or attack, not both', noSkills: "can't use battlefield actives", stripDefenses: 'loses Brace, Hold, Charge Reflection and Anti-Cavalry' };
 const STAT_TEXT = { attack: 'Attack', command: 'Command', commandAtk: 'Command when attacking', commandDef: 'Command when defending', meleeDef: 'melee defense',
-  rangedDef: 'ranged defense', move: 'movement', range: 'range', armor: 'armor', pen: 'pen', damage: 'damage', resist: 'vs enemy skills',
+  rangedDef: 'ranged defense', move: 'movement', range: 'range', armor: 'armor', pen: 'pen', damage: 'damage',
   moraleLossLess: 'morale lost from lost rolls', checkpointLess: 'morale lost at casualty checkpoints', skillLossLess: 'morale lost to enemy skills',
   anyLossLess: 'morale losses', enemyLoss: 'morale enemies lose to it', enemyLossAtk: 'morale enemies it attacks lose', startMorale: 'starting morale',
   overwatch: 'Overwatch Attack', forcedMarchCost: 'forced march cost', regenCap: 'morale recovery cap', moraleFloor: 'morale floor',

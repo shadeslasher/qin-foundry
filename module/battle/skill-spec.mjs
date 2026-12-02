@@ -3,7 +3,7 @@
 // (kept beside the translation work; summarised in the comments below).
 
 export const STATS = ['attack', 'command', 'commandAtk', 'commandDef', 'meleeDef', 'rangedDef', 'move', 'range', 'armor', 'pen',
-  'damage', 'resist', 'moraleLossLess', 'checkpointLess', 'skillLossLess', 'anyLossLess', 'enemyLoss', 'enemyLossAtk',
+  'damage', 'moraleLossLess', 'checkpointLess', 'skillLossLess', 'anyLossLess', 'enemyLoss', 'enemyLossAtk',
   'startMorale', 'overwatch', 'forcedMarchCost', 'regenCap', 'moraleFloor',
   // v3
   'damageTaken', 'reflectMelee', 'moraleCapAttack', 'moraleCapSkill', 'moraleCapRound', 'surroundLossLess', 'fireLossLess', 'fireCasualties',
@@ -12,7 +12,7 @@ export const STATS = ['attack', 'command', 'commandAtk', 'commandDef', 'meleeDef
   'skillMinUp'];
 export const FLAGS = ['noSurrender', 'noRout', 'cantBeSurrounded', 'noRearAgainst', 'noChargeAgainst',
   'ignoreLowMorale', 'ignoreStrength', 'noCounterDamage', 'noStrikeBack', 'revealHidden', 'revealTactics', 'ignoreTerrainCost',
-  'splash', 'stopAdjacent', 'reroll', 'noRoutLoss', 'untargetable',
+  'splash', 'stopAdjacent', 'reroll', 'untargetable',
   // v3
   'asRanged', 'asRear', 'asCharge', 'noTileDefense', 'ignoreDefensiveTraits', 'passThroughEnemies', 'crossWater', 'ignoreZoc', 'stopOn',
   'hideAnywhere', 'cantBeAmbushed', 'noRevealBySkills', 'noOverwatchAgainst', 'regenEvenIfFought', 'regenToResting', 'routLossNear',
