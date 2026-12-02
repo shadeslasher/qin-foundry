@@ -55,3 +55,23 @@ test('a crew turns its catapult 45° as its action, and the arc follows', () => 
   assert.ok(u.round.attacked, 'it was the unit\'s action');
   assert.ok(R.inCatapultArc(s, u, 18, 18) && !R.inCatapultArc(s, u, 20, 5));
 });
+
+test('Siege Stones: a catapult shot ignores Shielded and Deflect; the crew\'s own shot does not', () => {
+  const run = (onCat, traits) => {
+    const { s, u } = setup(0);
+    if (!onCat) s.map.tiles['10,10'] = { terrain: 'plains' };
+    const d = R.unitById(s, must(R.act(s, HOST, { type: 'addUnit', typeId: 'inf', side: 'enemy', x: 12, y: 10 })).unitId);
+    d.traitTiers = traits;
+    must(R.act(s, HOST, { type: 'startBattle' }));
+    R.setRng(() => 0.5); must(R.act(s, HOST, { type: 'startRound' }));
+    s.turn.activation = { unitId: u.id, step: 'act', started: true, tilesMoved: 0, from: { x: 10, y: 10 } };
+    const n = s.log.length; must(R.act(s, HOST, { type: 'attack', unitId: u.id, targetId: d.id }));
+    const r = s.log.slice(n).find(e => e.detail?.type === 'attack').detail.result;
+    return { r, parts: r.defendRoll.parts.map(p => p[0]).join('|') };
+  };
+  const cat = run(true, { shielded: 4, deflect: 1 }), plain = run(true, {});
+  assert.ok(cat.r.catapult && !/Shielded|Deflect/.test(cat.parts), 'no ranged defense from them');
+  assert.strictEqual(cat.r.casualtiesDefender, plain.r.casualtiesDefender, 'and no casualty cuts');
+  const own = run(false, { shielded: 4 });
+  assert.ok(!own.r.catapult && /Shielded/.test(own.parts), 'an ordinary shot still meets the shield');
+});

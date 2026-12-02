@@ -354,10 +354,11 @@ function gateHostile(u, g) {
   return g.owner === 'enemy' ? side === 'player' : side === 'enemy';
 }
 /** Catapults (David, 2026-11-04; reworked 2026-11-20): a ranged unit on a catapult square works it. Every shot it makes is a
- *  catapult shot: range 12 flat (no other range bonus), Damage 10, Pen 10, Attack +6, a base Splash Attack; the officer's
+ *  catapult shot: range 12 flat (no other range bonus), Damage 12, Pen 12 (were 10), Attack +6, a base Splash Attack; the officer's
  *  Command and weapon skill and the unit's traits don't count; unit tier and battlefield-skill auras do. Splash Attack+
  *  (4 to each enemy next to the target). It bombards enemy gates up to 12 away: its attack roll + Damage 10 + Pen 10 (David, 2026-11-20). */
-const CATAPULT = { range: 12, damage: 10, pen: 10, attack: 6, splash: 2 };
+// 2026-12-02 (David): Damage and Pen 12, and Siege Stones: its shots ignore Shielded and Deflect (their casualty cuts and ranged defense)
+const CATAPULT = { range: 12, damage: 12, pen: 12, attack: 6, splash: 2 };
 const CATAPULT_RANGE = CATAPULT.range, CATAPULT_REACH = CATAPULT.range + 0.5;
 /** Firing arcs (David, 2026-12-02): a catapult shoots only into the quarter circle it faces: within 12.5 squares in a straight
  *  line and within 45° of its facing (the edge lines count), never at a square next to it. Facing: a crew's turn in battle
@@ -1302,14 +1303,14 @@ function buildRoll(s, unit, role, ctx) {
       if (htl) parts.push(['Hold the Line (holding ally): melee defense', htl]);
     }
     if (!ctx.ranged && imperialAura(s, unit)) parts.push(['Imperial Solidarity (' + imperialAura(s, unit).name + '): melee defense', 2]);
-    if (trait(unit, 'shielded') && ctx.ranged && shieldMode() === 'roll') parts.push(['Shielded: ranged defense', tierVal(trait(unit, 'shielded'), [2, 4, 6, 8])]); // ranged defense only; in melee the unit's Evasion trait already covers its shield (2026-10-30)
+    if (trait(unit, 'shielded') && ctx.ranged && !ctx.catapult && shieldMode() === 'roll') parts.push(['Shielded: ranged defense', tierVal(trait(unit, 'shielded'), [2, 4, 6, 8])]); // ranged defense only; in melee the unit's Evasion trait already covers its shield (2026-10-30)
     if (ctx.ranged && trait(unit, 'shield battery') && fx(unit).stillLast) parts.push(['Shield Battery: ranged defense', 2]);
     if (!ctx.ranged && saddleOf(s, unit) >= 2) parts.push(['Saddle+: melee defense', 1]);
     // Deflect no longer adds ranged defense: it halves the casualties of the first 1 / 2 / 3 ranged attacks each round (see resolveAttack, David 2026-11-26)
     // David, 2026-11-30: Deflect also gives ranged defense +2 on the shots it covers, and Shielded / + / ++ / EX ranged defense
     // +1 / +2 / +3 / +4, both on top of their casualty cuts (so heavy shield units stop losing most rolls, and so most morale, to massed
     // archers). Sims can set globalThis.__qinDefRoll = 'old' for the rule before.
-    if (ctx.ranged && globalThis.__qinDefRoll !== 'old') {
+    if (ctx.ranged && !ctx.catapult && globalThis.__qinDefRoll !== 'old') { // Siege Stones: a catapult shot ignores both
       if (trait(unit, 'shielded') && shieldMode() !== 'roll') parts.push(['Shielded: ranged defense', tierVal(trait(unit, 'shielded'), [1, 2, 3, 4])]);
       if (trait(unit, 'deflect') && (unit.round?.rangedTaken || 0) < tierVal(trait(unit, 'deflect'), [1, 2, 3])) parts.push(['Deflect: ranged defense', 2]);
     }
@@ -1568,7 +1569,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   // a battlefield skill can make all of a unit's damage ignore armor, its strike back included (Guan Yu, David 2026-11-19)
   const noArmorA = SK.flag(s, attacker, 'ignoreArmor', skc(attacker)), noArmorD = SK.flag(s, defender, 'ignoreArmor', skc(defender));
   // Shielded on ranged hits (David, 2026-11-26): 'pct' takes 25/40/55/70% (EX) off the casualties; 'dmg' takes it off the damage that gets past armor only (pen untouched)
-  const shPct = ranged && shieldMode() !== 'roll' ? tierVal(trait(defender, 'shielded'), SHIELD_PCT) : 0;
+  const shPct = ranged && !ctx.catapult && shieldMode() !== 'roll' ? tierVal(trait(defender, 'shielded'), SHIELD_PCT) : 0;
   const hitDef = (dmg, pen) => { const arm = noArmorA ? 0 : armorOf(dt, defender, trait(attacker, 'shield breaker'));
     if (shPct && shieldMode() === 'dmg') { if (!(dmg > 0)) return 0; const over = Math.max(0, dmg - Math.max(0, arm || 0)); return Math.max(0, pen || 0) + evadeCasualties(over, shPct); }
     return casualtiesOf(dmg, arm, pen, 0, 0); };
@@ -1576,7 +1577,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   if (shPct && shieldMode() === 'pct') casDef = evadeCasualties(casDef, shPct);
   // Deflect (David, 2026-11-26; was ranged defense +3): 50% fewer casualties from the first ranged attack each round, Deflect+ the first two,
   // Deflect++ the first three. After Shielded, so the two multiply (Shielded++ and Deflect: 77.5% fewer).
-  if (ranged && trait(defender, 'deflect') && (defender.round.rangedTaken || 0) < tierVal(trait(defender, 'deflect'), [1, 2, 3])) casDef = evadeCasualties(casDef, DEFLECT_PCT);
+  if (ranged && !ctx.catapult && trait(defender, 'deflect') && (defender.round.rangedTaken || 0) < tierVal(trait(defender, 'deflect'), [1, 2, 3])) casDef = evadeCasualties(casDef, DEFLECT_PCT);
   if (ranged && casDef > 0 && trait(attacker, 'deterrence') && alive(defender)) fx(defender).deterred = true; // Deterrence (Liu Chong)
   let casAtt = casualtiesOf(dmgToAtt, noArmorD ? 0 : armorOf(at, attacker, trait(defender, 'shield breaker')), penD, 0, evAtt);
   casDef = colossalCap(defender, casDef); casAtt = colossalCap(attacker, casAtt); // Colossal (War Elephants): at most 1 per attack
@@ -3060,7 +3061,7 @@ const ACTIONS = {
       let A; try { A = buildRoll(s, u, 'attacker', { catapult: true, ranged: true, attacker: u, defender: u, tilesMoved: 0 }); }
       finally { if (was === undefined) delete s.catapultShot; else s.catapultShot = was; delete u._catShot; }
       dmg = Math.max(0, A.total + CATAPULT.damage + CATAPULT.pen);
-      how = 'catapult roll ' + A.total + ' + damage 10 + pen 10';
+      how = 'catapult roll ' + A.total + ' + damage ' + CATAPULT.damage + ' + pen ' + CATAPULT.pen;
     } else {
       const cmd = o ? o.command || 0 : 0, dmgBase = t.damage || 0, pen = penOf(s, t, u); // + the unit's pen (David, 2026-11-20)
       dmg = Math.max(0, dice.value + cmd + dmgBase + pen);

@@ -252,7 +252,7 @@ test('catapults: a ranged unit on a catapult square bombards an enemy gate up to
   dice([9, 2]); must(R.act(s, HOST, { type: 'attackGate', unitId: gunner.id }));
   const hit = s.log.filter(e => e.detail?.type === 'gateHit').at(-1);
   const roll = Number(/catapult roll (-?\d+)/.exec(hit.text)[1]);
-  assert.strictEqual(80 - g.hp, Math.min(80, roll + 20), 'roll + damage 10 + pen 10');
+  assert.strictEqual(80 - g.hp, Math.min(80, roll + 24), 'roll + damage 12 + pen 12 (2026-12-02)');
   assert.ok(!/Command/.test(hit.text));
   g.hp = 53; // carry on as before
   ram.carry = 'engine';

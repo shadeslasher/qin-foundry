@@ -34,7 +34,7 @@ export function carryTag(actor) {
 const SIEGE_HELP = {
   ladders: "Siege ladders · handed to an infantry unit, which carries them at no movement cost. Next to a city wall, setting them up is its action for the turn; then any unit not carrying equipment can climb onto the wall from beside them. Ladders set up are used up.",
   engine: "Siege engine · handed to an infantry unit. Heavy: the unit has 1 less movement while it carries it. Battering a gate next to it, the unit's damage to the gate is doubled. Comes back after the battle unless it's left on the field.",
-  catapult: "Catapult · set up on a square of your deployment zone (hills, forts and open ground). A ranged unit standing on it fires catapult shots: range 12, Damage 10, Pen 10, Attack +6, and every other enemy next to the target takes 4 casualties. Can bombard gates. Lost if it burns.",
+  catapult: "Catapult · set up on a square of your deployment zone (hills, forts and open ground). A ranged unit standing on it fires catapult shots: range 12, in the quarter circle it faces, Damage 12, Pen 12, Attack +6, ignoring Shielded and Deflect, and every other enemy next to the target takes 4 casualties. Can bombard gates. Lost if it burns.",
 };
 const FACING = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
 
