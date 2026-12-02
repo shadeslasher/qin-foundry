@@ -14,6 +14,7 @@ import { playMoment } from "./sound.mjs";
 import { userKnows, revealOfficer } from "./officer-codex.mjs";
 import { setMusic, restoreMusic, releaseMusic, musicState, Library as MusicLibrary, trackName, TRACKS } from "./music.mjs";
 import { musicStepLabel, FADES } from "./music-rules.mjs";
+import { askSkillCheck, openSkillCheck, checkStepLabel } from "./skill-check.mjs";
 
 const STATE = "cutscene", SAVED = "cutsceneSaved";
 export const MAX_CAST = 5;
@@ -110,7 +111,7 @@ function css() {
   if (document.getElementById("qin-cutscene-css")) return;
   const s = document.createElement("style"); s.id = "qin-cutscene-css";
   s.textContent = `
-  #qin-cutscene { position: fixed; inset: 0; z-index: 95; overflow: hidden; pointer-events: auto; font-family: var(--qin-font, Signika, sans-serif); color: #ece6d6; }
+  #qin-cutscene { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: auto; font-family: var(--qin-font, Signika, sans-serif); color: #ece6d6; }
   #qin-cutscene.gm { z-index: 5; pointer-events: none; }                  /* the GM keeps the map and the interface */
   #qin-cutscene .bar { position: absolute; left: 0; right: 0; height: 25vh; background: #000; z-index: 5; transition: transform .7s cubic-bezier(.3,.7,.3,1); }
   #qin-cutscene .bar.t { top: 0; transform: translateY(-101%); } #qin-cutscene .bar.b { bottom: 0; transform: translateY(101%); }
@@ -207,6 +208,7 @@ function css() {
   #qin-cs-img .row span:hover { background: rgba(201,168,92,.2); } #qin-cs-img .row span.red { border-color: #a33; } #qin-cs-img .row span.off { opacity: .4; pointer-events: none; }
   #qin-cs-img .x { position: absolute; right: 8px; top: 6px; cursor: pointer; opacity: .7; }
   #qin-cs-ctl .bgctl i { width: 64px; height: 36px; border-radius: 3px; background: center/cover #222; border: 1px solid rgba(201,168,92,.4); }
+  #qin-cs-ctl .bgctl.chk i { width: auto; height: auto; border: none; background: none; font-size: 24px; color: #e6d09a; line-height: 36px; }
   #qin-cs-ctl .bgctl i.none { background: repeating-linear-gradient(45deg, #2b2a27 0 6px, #232220 6px 12px); }
   #qin-cs-ctl .muctl { width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid #7a5a9a; border-radius: 4px; cursor: pointer; background: rgba(122,90,154,.18); }
   #qin-cs-ctl .muctl:hover { background: rgba(122,90,154,.35); } #qin-cs-ctl .muctl span { font-size: 20px; color: #e6d4f5; line-height: 1; }
@@ -503,6 +505,7 @@ export function stepLabel(s) {
     case "full": return s.on ? "Full screen (no black bars)" : "Black bars back";
     case "img": return s.src ? `Show image: ${s.name || imgName(s.src)}` : "Hide image";
     case "music": return musicStepLabel(s, trackName);
+    case "check": return checkStepLabel(s);
     default: return "?";
   }
 }
@@ -531,6 +534,8 @@ async function applyStep(s) {
     case "img": return patch(st => { st.img = s.src ? { src: s.src, name: s.name || imgName(s.src) } : null; });
     // music (David, 2026-11-29): the table's one music channel, the same track the Music pill shows
     case "music": return setMusic(s.key || null, { fade: s.fade ?? 2, by: "cutscene", mode: "loop" });
+    // skill check (David, 2026-12-01): asked of the players; it shows over the scene until everyone has rolled
+    case "check": return askSkillCheck(s, { cutscene: true });
   }
 }
 /** The GM's run through a cutscene: its steps, where he is, the scene as it was before each step (for Back). */
@@ -681,6 +686,7 @@ function renderControls(st) {
          ${(() => { const b = BACKGROUNDS.find(x => x.key === st.bg); return `<div class="bgctl" data-a="bg" title="Change the background; it fades over for everyone (${esc(b?.name ?? "Empty")} now)"><i class="${b ? "" : "none"}" style="${b ? `background-image:url('${esc(route(b.thumb ?? b.src))}')` : ""}"></i><small>${esc(b?.name ?? "Background")}</small></div>`; })()}
          ${(() => { const im = st.img?.src; return `<div class="bgctl pic ${im ? "on" : ""}" data-a="img" title="Show an image front and centre; everyone darkens (drag an image onto this button, or click for more)"><i class="${im ? "" : "none"}" style="${im ? `background-image:url('${esc(route(im))}')` : ""}"></i><small>${im ? "Image · on" : "Image"}</small></div>`; })()}
          ${(() => { const m = musicState(), t = TRACKS.find(x => x.key === m.key); return TRACKS.length ? `<div class="muctl" data-a="music" title="Change the music; it fades over for everyone (${esc(t ? trackName(t.key) : "no music")} now)"><span>♪</span><small>${esc(t ? (t.en || t.name) : "No music")}</small></div>` : ""; })()}
+         <div class="bgctl chk" data-a="check" title="Ask the players for a skill check; it shows over the scene (recorded as a step while you record)"><i class="fa-solid fa-dice"></i><small>Skill check</small></div>
          <div class="end" data-a="end"><span><i class="fa-solid fa-stop"></i> End scene</span></div>`);
   for (const card of ctl.querySelectorAll(".card")) {
     const c = st.cast.find(x => x.key === card.dataset.k), who = { uuid: c?.uuid, name: c?.name };
@@ -696,6 +702,7 @@ function renderControls(st) {
   on("battleStart", () => { const sd = st.battle?.sides ?? {}; live({ t: "battle", sides: st.cast.filter(c => sd[c.key]).map(c => ({ uuid: c.uuid, name: c.name, side: sd[c.key] })) }); });
   const joinLive = (a) => { if ((state().cast?.length ?? 0) >= MAX_CAST) return ui.notifications.warn(`A scene holds up to ${MAX_CAST} officers. Have one leave first.`); live({ t: "enter", uuid: a.uuid, name: a.name }); };
   on("end", () => endCutscene());
+  on("check", () => openSkillCheck({ onAsk: (spec) => live({ t: "check", ...spec }) }));
   on("sides", () => live({ t: "sides", on: !st.sides }));
   on("full", () => live({ t: "full", on: !st.full }));
   on("music", () => MusicLibrary.pick(musicState().key ?? null, (key, fade) => { if ((key || null) === (musicState().key || null)) return; live({ t: "music", key: key || null, name: key ? trackName(key) : "", fade }); }));
@@ -924,7 +931,7 @@ async function loadSaved(s) {
  *  New officers come in by dragging them onto the steps, a battle by recording it. */
 async function addStepDialog() {
   const known = new Map(); for (const c of draft.cast) known.set(c.uuid, c.name); for (const s of draft.steps) if (s.t === "enter") known.set(s.uuid, s.name);
-  const acts = [["display", "Display"], ["switch", "Switch to"], ["injure", "Injure"], ["leave", "Leaves"], ["reveal", "Reveal name"], ["clash", "Clash (in a battle)"], ["battleEnd", "End battle"], ["sidesOn", "Officers to the sides"], ["sidesOff", "Officers back to their places"], ["bg", "Change background"], ["fullOn", "Full screen (no black bars)"], ["fullOff", "Black bars back"], ...(TRACKS.length ? [["music", "Change music"]] : [])];
+  const acts = [["display", "Display"], ["switch", "Switch to"], ["injure", "Injure"], ["leave", "Leaves"], ["reveal", "Reveal name"], ["clash", "Clash (in a battle)"], ["battleEnd", "End battle"], ["sidesOn", "Officers to the sides"], ["sidesOff", "Officers back to their places"], ["bg", "Change background"], ["fullOn", "Full screen (no black bars)"], ["fullOff", "Black bars back"], ...(TRACKS.length ? [["music", "Change music"]] : []), ["check", "Skill check"]];
   let got = null;
   try {
     got = await foundry.applications.api.DialogV2.prompt({ window: { title: "Add step" },
@@ -937,6 +944,7 @@ async function addStepDialog() {
       ok: { label: "Add", callback: (ev, btn) => ({ t: btn.form.elements.t.value, u: btn.form.elements.u.value, b: btn.form.elements.b.value, m: btn.form.elements.m?.value ?? "", f: Number(btn.form.elements.f?.value ?? 2) }) }, rejectClose: false });
   } catch { got = null; }
   if (!got) return;
+  if (got.t === "check") return openSkillCheck({ step: true, onAsk: (spec) => { draft.steps.push({ t: "check", ...spec }); draft.dirty = true; Builder.refresh(); } });
   const step = got.t === "music" ? { t: "music", key: got.m || null, name: got.m ? trackName(got.m) : "", fade: got.f } : got.t === "fullOn" || got.t === "fullOff" ? { t: "full", on: got.t === "fullOn" } : got.t === "bg" ? { t: "bg", key: got.b || null, name: BACKGROUNDS.find(b => b.key === got.b)?.name ?? "Empty" } : got.t === "sidesOn" || got.t === "sidesOff" ? { t: "sides", on: got.t === "sidesOn" } : ["clash", "battleEnd"].includes(got.t) ? { t: got.t } : got.u ? { t: got.t, uuid: got.u, name: known.get(got.u) } : null;
   if (!step) return ui.notifications.warn("Add an officer to the scene first.");
   draft.steps.push(step); draft.dirty = true; Builder.refresh();

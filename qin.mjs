@@ -81,6 +81,7 @@ import { loadSpecData, specCount } from "./module/battle/skill-data.mjs";
 import { loadFullArt } from "./module/full-art.mjs";
 import "./module/battle/camera-pull.mjs";   // GM: move everyone's camera to a tile
 import "./module/cutscene.mjs";             // GM: Cutscene Maker
+import { toggleSkillCheck, skillCheckOpen, askSkillCheck, openSkillCheck } from "./module/skill-check.mjs";   // GM: skill checks (2026-12-01)
 import * as Recorder from "./module/dev/recorder.mjs";   // GM: animation recorder
 import * as TestBench from "./module/dev/test-bench.mjs"; // GM: animation test bench
 import * as Recovery from "./module/recovery.mjs";       // unit recovery between battles (called by the map module)
@@ -91,7 +92,7 @@ Hooks.once("init", () => {
   CONFIG.QIN = CFG;
   CONFIG.qinFactions ??= {};
   globalThis.qin = game.qin = { config: CFG, rules: QinRules, openBattle: () => BattlePanel.open(), battleRequest, registerFactions, factionList, openUnitInfo, openOfficerView, importBattleMap: () => importBattleMap(SYSTEM_ID),
-    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, savedCutscenes, playSavedCutscene, openCutsceneMaker, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openOptions: () => OptionsPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
+    registerMapRenderer, registerCutsceneBackgrounds, registerMusicTracks, setMusic, cutsceneStepping, savedCutscenes, playSavedCutscene, openCutsceneMaker, askSkillCheck, openSkillCheck, openScenes: () => toggleSceneSwitcher(true), makeDuelArena, previewDuelZoom, redrawMap: (scene = canvas.scene) => redrawScene(scene), paintMap: (scene = canvas.scene) => MapEditorApp.open(scene), refreshBattlePanel: () => BattlePanel.refresh(), newUnit: () => newUnitDialog(), unitEditor: () => UnitEditorApp.open(), registerSoundPack, playSound: (m) => playMoment(m, { minGap: 0 }), openSounds: () => SoundPanel.toggle(), openOptions: () => OptionsPanel.toggle(), openCombatPanel: (actor) => CombatPanel.open(actor),
     recovery: { rate: Recovery.recoveryRate, preview: Recovery.recoverDays, update: Recovery.recoveryUpdate, recoverActors: Recovery.recoverActors, recruitableHere: (...a) => import("./module/recruit.mjs").then(m => m.recruitableHere(...a)) },
     recorder: { record: Recorder.record }, testBench: { setup: TestBench.setup, reset: TestBench.reset, recordSkill: TestBench.recordSkill } };
 
@@ -385,6 +386,7 @@ function addDockEntries() {
   d.add({ id: "newunit", section: "gm", gm: true, order: 10, label: "New unit", icon: NEW_UNIT_TOOL.icon, key: "qin.newUnit", onClick: () => newUnitDialog() });
   d.add({ id: "uniteditor", section: "gm", gm: true, order: 20, label: "Unit editor", icon: UNIT_EDITOR_TOOL.icon, onClick: () => UnitEditorApp.open(), active: () => UnitEditorApp.isOpen });
   d.add({ id: "cutscene", section: "gm", gm: true, order: 30, label: "Cutscenes", icon: "fa-solid fa-clapperboard", key: "qin.cutsceneMaker", onClick: () => toggleCutsceneMaker(), active: () => cutsceneMakerOpen() });
+  d.add({ id: "skillcheck", section: "gm", gm: true, order: 35, label: "Skill check", icon: "fa-solid fa-dice", onClick: () => toggleSkillCheck(), active: () => skillCheckOpen() });
   d.add({ id: "scenes", section: "gm", gm: true, order: 40, label: "Scenes", icon: "fa-solid fa-map", key: "qin.sceneSwitcher", onClick: () => toggleSceneSwitcher(), active: () => sceneSwitcherOpen() });
 }
 Hooks.once("ready", addDockEntries);
