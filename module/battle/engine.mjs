@@ -686,16 +686,15 @@ function reachable(s, u, budget) {
   // officers' battlefield skills (David, 2026-11-05)
   const ign = SK.flag(s, u, 'ignoreTerrainCost'), ignAll = Array.isArray(ign) && ign.includes('all');
   const ignored = (x, y) => !!ign && (ignAll || (Array.isArray(ign) && SK.onTerrain(s, x, y, ign)));
-  const through = SK.flag(s, u, 'passThroughEnemies'), wet = SK.flag(s, u, 'crossWater'), freeZoc = SK.flag(s, u, 'ignoreZoc');
-  const stoppers = freeZoc ? [] : liveUnits(s).filter(o => hostile(o, u) && SK.flag(s, o, 'stopAdjacent'));
+  const through = SK.flag(s, u, 'passThroughEnemies'), wet = SK.flag(s, u, 'crossWater');
   const stopOn = SK.flag(s, u, 'stopOn');
-  const mustStop = (x, y) => (x !== u.x || y !== u.y) && (stoppers.some(o => manhattan(o, { x, y }) === 1) || (Array.isArray(stopOn) && SK.onTerrain(s, x, y, stopOn)));
+  const mustStop = (x, y) => (x !== u.x || y !== u.y) && Array.isArray(stopOn) && SK.onTerrain(s, x, y, stopOn); // zone of control removed (David, 2026-12-01)
   while (q.length) {
     let bi = 0;
     for (let i = 1; i < q.length; i++) if (costOf(q[i]) < costOf(q[bi])) bi = i;
     const [x, y, n, m, rf, fc, rd, ni] = q.splice(bi, 1)[0];
     if (seen.get(key(x, y) + ',' + m + ',' + rf + ',' + fc + ',' + rd) < n) continue;
-    if (mustStop(x, y)) continue; // next to a unit that pins enemies, or on ground it must stop on: no further
+    if (mustStop(x, y)) continue; // on ground it must stop on: no further
     for (const [dx, dy] of ORTHO) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
       if (k === start) continue;

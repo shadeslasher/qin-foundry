@@ -12,9 +12,9 @@ export const STATS = ['attack', 'command', 'commandAtk', 'commandDef', 'meleeDef
   'skillMinUp'];
 export const FLAGS = ['noSurrender', 'noRout', 'cantBeSurrounded', 'noRearAgainst', 'noChargeAgainst',
   'ignoreLowMorale', 'ignoreStrength', 'noCounterDamage', 'noStrikeBack', 'revealHidden', 'revealTactics', 'ignoreTerrainCost',
-  'splash', 'stopAdjacent', 'reroll', 'untargetable',
+  'splash', 'reroll', 'untargetable',
   // v3
-  'asRanged', 'asRear', 'asCharge', 'noTileDefense', 'ignoreDefensiveTraits', 'passThroughEnemies', 'crossWater', 'ignoreZoc', 'stopOn',
+  'asRanged', 'asRear', 'asCharge', 'noTileDefense', 'ignoreDefensiveTraits', 'passThroughEnemies', 'crossWater', 'stopOn',
   'hideAnywhere', 'cantBeAmbushed', 'noRevealBySkills', 'noOverwatchAgainst', 'regenEvenIfFought', 'regenToResting', 'routLossNear',
   'casualtyHalf', 'noRearNearby', 'challengeFirstAttacker', 'drawMeleeAttacks', 'rideThrough', 'extraTactic', 'gateRange', 'gateDouble', 'noStrikeBackIfWin', 'checkpointHalf', 'ignoreTraits', 'cantRefuseDuel', 'ignoreMoveLimits',
   // 2026-11-09: Readied — its next battlefield active ignores the 75-morale minimum (not a last stand's window)

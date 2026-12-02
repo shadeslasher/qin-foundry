@@ -8,3 +8,6 @@ test('resist and noRoutLoss are no longer part of the skill vocabulary', () => {
   assert.ok(validateSpec({ mods: [{ stat: 'resist', value: 1 }] }, 'passive').length > 0);
   assert.ok(validateSpec({ flags: [{ flag: 'noRoutLoss' }] }, 'passive').length > 0);
 });
+test('zone of control (stopAdjacent, ignoreZoc) is gone (David, 2026-12-01)', () => {
+  assert.ok(!FLAGS.includes('stopAdjacent') && !FLAGS.includes('ignoreZoc'));
+});
