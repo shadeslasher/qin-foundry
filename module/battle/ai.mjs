@@ -858,6 +858,13 @@ function traitPosition(s0, s1, u0, u1, P, S) {
     const stayed = going ? !(u1.round && u1.round.moved) : !!(u1.fx && u1.fx.stillLast);
     if (stayed) v += 0.05 * w * still;
   }
+  // stacking passives (David, 2026-12-02): an officer whose stacks build while his unit holds still weighs moving
+  // against them; one whose stacks build on kills values a kill a little more (budget points, as for skills below)
+  if (u0.officerId) for (const cs of SK.counterStakes(s0, u0)) {
+    const moved = u1.x !== u0.x || u1.y !== u0.y;
+    if (cs.hold && moved) v -= 0.01 * w * 0.5 * cs.hold;
+    if (cs.kill) { const k = ((u1.fx && u1.fx.counters) || {})[cs.counter] || 0; if (k > cs.cur) v += 0.01 * w * cs.kill * (k - cs.cur); }
+  }
   // staying hidden (hidden units strike from hiding; Ambusher doubles that)
   const hideW = (tr('ambusher') ? 2 : 1) * (tr('stalk') ? 1.3 : 1) * (S.posture === 'defensive' || S.posture === 'stall' ? 1.3 : 1);
   v += 0.06 * w * hideW * ((u1.hidden ? 1 : 0) - (u0.hidden ? 1 : 0));

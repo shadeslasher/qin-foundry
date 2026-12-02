@@ -342,6 +342,28 @@ export function skillWorthAt(s, u) {
   }
   return v;
 }
+/** Stacking passives (David, 2026-12-02: the AI should know them): the counters unit X's officer passive builds and what
+ *  they are worth. { stacks: [{ counter, cur, max, perStack, hold, kill }] } — perStack: budget points of one stack over
+ *  the units it reaches now; hold: the stack is lost if X moves this turn (worth of the stacks kept plus the next one);
+ *  kill: a kill adds a stack (worth of one more). */
+export function counterStakes(s, X) {
+  const sp = specsOf(s, X)?.passive; if (!sp || !sp.mods) return [];
+  const trig = sp.triggers || [], out = [];
+  const flat = (steps) => (steps || []).flatMap(st => [st, ...flat(st.then), ...flat(st.else)]);
+  for (const c of new Set(sp.mods.filter(m => m.per && m.per !== 'routs').map(m => m.per))) {
+    const cur = (fxOf(X).counters || {})[c] || 0, max = Math.max(...sp.mods.filter(m => m.per === c).map(m => Number(m.max) || 99));
+    let perStack = 0;
+    for (const m of sp.mods.filter(m => m.per === c)) {
+      const w = AURA_W[m.stat]; if (!w) continue;
+      const n = live(s).filter(u => whoIncludes(s, m.who, X, u)).length || 1;
+      perStack += w * (Number(m.value) || 0) * n;
+    }
+    const hold = trig.some(t => (t.on === 'turnEnd' || t.on === 'roundEnd') && (t.do || []).some(st => st.if && st.if.moved && flat(st.then).some(x => x.counter === c && x.set === 0)));
+    const kill = trig.some(t => (t.on === 'kill' || t.on === 'defendKill') && flat(t.do).some(x => x.counter === c && (x.add || 1) > 0));
+    out.push({ counter: c, cur, max, perStack, hold: hold ? Math.min(cur + 1, max) * perStack : 0, kill: kill && cur < max ? perStack : 0 });
+  }
+  return out;
+}
 /** Ally-buff and enemy-debuff areas of unit X's battlefield active, when it is ready (or one round from ready): [{ range, side, worth }]. */
 export function readyActiveAreas(s, X) {
   const o = E.officerOf(s, X), act = specsOf(s, X)?.active; if (!o || !act) return [];
