@@ -478,7 +478,7 @@ function drawGate(g, size, wallAt = () => false) {
   return box;
 }
 /** Hover tooltip for ladders on the walls: who set them and in which round (David, 2026-12-02). */
-let ladderTip = null, ladderHoverOn = false;
+let ladderTip = null, ladderHoverOn = false, ladderLayer = null;
 function ladderHover(ev) {
   const b = getBattle(), lad = b.active && b.sceneId === canvas?.scene?.id ? b.siege?.ladders ?? [] : [];
   if (!lad.length || !canvas?.ready || ev.target !== canvas.app.view) { ladderTip?.remove(); ladderTip = null; return; }
@@ -497,6 +497,8 @@ function watchLadderHover() { if (ladderHoverOn) return; ladderHoverOn = true; d
 export function drawSiegeOverlays() {
   if (siegeLayer && !siegeLayer.destroyed) siegeLayer.destroy({ children: true });
   siegeLayer = null;
+  if (ladderLayer && !ladderLayer.destroyed) ladderLayer.destroy({ children: true });
+  ladderLayer = null;
   if (!canvas?.ready) return;
   const b = getBattle();
   if (!b.active || b.sceneId !== canvas.scene?.id || !b.siege) return;
@@ -522,6 +524,10 @@ export function drawSiegeOverlays() {
     bar.position.set(gx + (gw - w) / 2, gy + gh - h - size * 0.06); // along the bottom of the gate (David, 2026-11-01)
     c.addChild(bar);
   }
+  // ladders show above the tokens standing on or beside them (David, 2026-12-02), but under animations (attack and skill
+  // effects sit higher in the same group): just above the token layer, at ground elevation
+  const lc = ladders.length ? new PIXI.Container() : null;
+  if (lc) { lc.eventMode = "none"; Object.assign(lc, { elevation: 0, sortLayer: 710, sort: 1e6, zIndex: 1e6 }); }
   for (const k of ladders) {
     const [x, y] = k.split(",").map(Number), info = b.siege.ladderInfo?.[k];
     const l = drawLadder(size * 0.95); l.alpha = 0.95;
@@ -529,9 +535,9 @@ export function drawSiegeOverlays() {
       l.position.set(x * size + size * 0.5 + info.dx * size * 0.5, y * size + size * 0.5 + info.dy * size * 0.5);
       l.rotation = info.dx ? Math.PI / 2 : 0;
       const sh = drawLadder(size * 0.95); sh.tint = 0x000000; sh.alpha = 0.35; sh.position.set(l.x + size * 0.04, l.y + size * 0.05); sh.rotation = l.rotation;
-      c.addChild(sh);
+      lc.addChild(sh);
     } else { l.position.set(x * size + size * 0.5, y * size + size * 0.5); l.rotation = 0.35; } // older battles: no side recorded
-    c.addChild(l);
+    lc.addChild(l);
   }
   for (const d of dropped) {
     const ring = new PIXI.Graphics().lineStyle(Math.max(1, size * 0.02), d.kind === "ladders" ? 0xd9a441 : 0xa0a0aa, 1).beginFill(0x18120c, 0.85).drawCircle(0, 0, size * 0.2).endFill();
@@ -544,6 +550,7 @@ export function drawSiegeOverlays() {
   const layer = canvas.tokens ?? canvas.interface ?? canvas.stage;
   layer.addChildAt?.(c, 0) ?? layer.addChild(c);
   siegeLayer = c;
+  if (lc) { const pg = canvas.primary; if (pg) { pg.addChild(lc); pg.sortDirty = true; } else layer.addChild(lc); ladderLayer = lc; }
 }
 
 /* ------------------------------------------------------------ the trigger animation */
