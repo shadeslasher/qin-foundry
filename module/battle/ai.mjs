@@ -142,6 +142,7 @@ const mx = (u) => Math.max(1, Number(u && u.maxMen) || 100);
  *  or officers"): officer-led enemy units count this much of their worth as targets (unless an objective is about them),
  *  the extra for destroying a unit and the pull of weakened units are scaled down. */
 const FAIR = { officer: 0.7, kill: 0.5, weak: 0.5 };
+const DUELIST_OFFICER = 1.6; // how much more a duelist officer (rash or glory-seeking Vanguard/Champion) values hurting an enemy officer's unit (David, 2026-12-02)
 
 /** The AI's scoring weights (2026-11-26): today's values. The self-play tuner (sims only) gives each alliance its own set through
  *  globalThis.__qinAIW = { player: {...}, enemy: {...} }; in the game nothing sets it, so these are what plays. FAIR is not tuned. */
@@ -189,7 +190,7 @@ function outcomeScore(a, b, side, S, M) {
     // a unit put out of the fight stops hurting the side: finishing one counts extra (more for the bold and the glory-seeking)
     const lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
     if (!mine && M && M.glory > 1 && (u0.officerId || (Number(E.typeOf(a, u0)?.tier) || 0) >= 3)) w *= M.glory; // famous foes
-    if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= FAIR.officer; // fair play: no singling out the officers
+    if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= (M && M.officerW) || FAIR.officer; // fair play: no singling out the officers (duelists do, David 2026-12-02)
     v += sign * w * (dm + A.morale * dmo + lost);
   }
   return v;
@@ -654,6 +655,11 @@ export function mind(s, u, S, P) {
   else if (isGeneralUnit(s, u)) M.threat *= 1.3; // the army's general minds his safety, Vanguards included (David, 2026-11-24)
   if (st.has('rash')) { M.threat *= 0.5; M.close *= 1.6; M.kill *= 1.3; }
   if (st.has('glory-seeking')) { M.glory = 1.3; M.kill *= 1.5; } // was 1.6 (fair play, 2026-11-24)
+  // Duelists (David, 2026-12-02): a rash or glory-seeking fighter (Vanguard or Champion) goes looking for the enemy's officers
+  // instead of sparing them like everyone else (fair play): Lu Bu, Zhang Fei, Ma Chao, Sun Ce, Guan Yu.
+  M.officerW = FAIR.officer;
+  // Off for now: in sims it sent Lu Bu charging at Huang Zhong's crossbows (his win rate there fell from about 30% to 6%). Sims switch it on.
+  if (globalThis.__qinDuelists && (st.has('rash') || st.has('glory-seeking')) && (ty === TYPE_MIND.vanguard || ty === TYPE_MIND.champion)) { M.duelist = true; M.officerW = DUELIST_OFFICER; }
   if (st.has('cautious')) { M.threat *= 1.4; M.close *= 0.6; }
   if (st.has('cunning')) { M.flank = 1.6; M.ground = 1.4; }
   const tiger = E.unitTrait(u, 'cornered tiger') && u.men < mx(u) / 2; // fights harder below half health
@@ -920,7 +926,7 @@ function traitPosition(s0, s1, u0, u1, P, S) {
 
 const standOf = (t) => (t.round && t.round.holding) || E.unitTrait(t, 'brace') || E.unitTrait(t, 'anti-cavalry') || E.unitTrait(t, 'charge reflection');
 /** Suppressing Fire on a unit whose stand (Hold, Brace, Anti-Cavalry, Charge Reflection) is in the way of a charge; on any other
- *  unit, a little for each ally melee unit that can still reach it this round (Attack −1, defense −1, movement −2; David, 2026-11-29). */
+ *  unit, a little for each ally melee unit that can still reach it this round (Attack −1, defense −1, movement −1 since 2026-12-02; David, 2026-11-29). */
 function suppressValue(s, att, target) {
   if (!E.unitTrait(att, 'suppressing fire') || (target.fx && target.fx.suppressed)) return 0; // already suppressed: nothing more to gain
   const al = E.alliance(att.side), ready = (o) => E.alliance(o.side) === al && o.id !== att.id && !(o.round && o.round.activated) && E.typeOf(s, o).weapon !== 'ranged';
@@ -1136,9 +1142,11 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
     // hunted units: get at them
     const hunted = foes.filter(e => S.hunt.has(e.id));
     if (hunted.length) v += A.huntClose * w * (nearest(u0, hunted) - nearest(u1, hunted));
+    // duelists (rash or glory-seeking Vanguards and Champions) seek out the enemy's officers, at half the pull of a hunted unit (David, 2026-12-02)
+    if (M.duelist && !job) { const offs = foes.filter(e => e.officerId); if (offs.length) v += 0.5 * A.huntClose * w * (nearest(u0, offs) - nearest(u1, offs)); }
     if (P.lookahead) {
       const reach = E.movementOf(s1, u1) + (ranged ? t.rangeMax || 1 : 1);
-      const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? FAIR.officer : 1));
+      const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? ((M && M.officerW) || FAIR.officer) : 1));
       if (weak.length) v += A.lookahead * FAIR.weak * w * Math.max(...weak);
     }
   }

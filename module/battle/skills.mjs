@@ -1443,7 +1443,7 @@ export function effectsOf(s, u) {
   const T = (key, name, text, from, until, power) => out.push({ key, kind: 'debuff', power, name, text, from, until, aura: false });
   if (f.sunder) T('t:sunder:' + f.sunder, 'Sundered', 'Armor −' + f.sunder, f.sunder >= 6 ? 'Sunder++' : f.sunder >= 4 ? 'Sunder+' : 'Sunder', 'rest of the battle', f.sunder);
   if (f.poison) T('t:poison:' + f.poison, 'Poisoned', 'Melee and ranged defense −' + f.poison, f.poison >= 2 ? 'Poison+' : 'Poison', 'rest of the battle', 2 * f.poison);
-  if (f.suppressed) T('t:suppressed', 'Suppressed', 'Attack −2, melee and ranged defense −2, movement −2; loses Hold, Brace, Anti-Cavalry and Charge Reflection', 'Suppressing Fire', 'until the end of its next turn', 4);
+  if (f.suppressed) T('t:suppressed', 'Suppressed', 'Attack −2, melee and ranged defense −2, movement −1; loses Hold, Brace, Anti-Cavalry and Charge Reflection', 'Suppressing Fire', 'until the end of its next turn', 4);
   if (f.deterred) T('t:deterred', 'Deterred', 'Attack −2', 'Deterrence', 'its next attack', 2);
   if (f.slow) T('t:slow', 'Slowed', 'Movement −1', 'Barbed Arrows', 'its next turn', 1);
   // passive auras reaching u from other units (its own officer's passive is on the officer card already)

@@ -510,7 +510,7 @@ function moraleState(m) {
 // ---------------------------------------------------------------- traits
 // A unit's traits come from its Traits tab as { "base name": tier }, tier 1 = base, 2 = "+", 3 = "++".
 function trait(u, base) { if (u && u._catShot) return 0; /* a catapult shot: the crew's traits don't count (David, 2026-11-20) */ const t = u && u.traitTiers; const v = (t && t[base]) || 0; return u && u.fx ? SK.traitTier(u, base, v) : v; } // battlefield skills may grant, raise or take traits
-/** Suppressing Fire (David, 2026-10-29): movement -2 (min 1); a suppressed unit loses Hold, Brace, Anti-Cavalry and Charge Reflection until it wears off. */
+/** Suppressing Fire (David, 2026-10-29): movement -1 (min 1; was -2 until 2026-12-02); a suppressed unit loses Hold, Brace, Anti-Cavalry and Charge Reflection until it wears off. */
 const suppressed = (u) => !!(u && u.fx && u.fx.suppressed);
 /** Suppressing Fire's roll penalties: Attack −2, melee and ranged defense −2 (David, 2026-11-30; was Attack −1, melee defense −1).
  *  Sims can still set globalThis.__qinSuppressRule = 'old'. */
@@ -620,7 +620,7 @@ function movementOf(s, u) {
   const load = carrying(u) === 'engine' ? 1 : 0; // a siege engine is heavy; ladders cost nothing (David, 2026-11-04)
   const saddle = saddleOf(s, u) >= 3 ? 1 : 0; // Saddle++: movement +1
   // whatever slows it, a unit can always move at least 1 tile (David, 2026-10-25)
-  const supp = suppressed(u) ? 2 : 0; // Suppressing Fire: movement -2 (still at least 1)
+  const supp = suppressed(u) ? 1 : 0; // Suppressing Fire: movement -1 (still at least 1; was -2 until David, 2026-12-02)
   let m = Math.max(1, (t ? t.move : 4) + (passive(s, u).moveBonus || 0) - slowed - load + saddle - supp + SK.stat(s, u, 'move'));
   const free = SK.flag(s, u, 'ignoreMoveLimits'); // enemy effects that halve or stop its movement don't apply
   if (!free && SK.status(s, u, 'halfMove')) m = Math.max(1, Math.floor(m / 2)); // officers' battlefield skills (David, 2026-11-05)
@@ -1641,7 +1641,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
     const pz = trait(attacker, 'poison'), sd = trait(attacker, 'sunder');
     if (pz) fx(defender).poison = Math.max(fx(defender).poison || 0, tierVal(pz, [1, 2]));   // doesn't stack; Poison+ replaces Poison
     if (sd) fx(defender).sunder = Math.max(fx(defender).sunder || 0, tierVal(sd, [2, 4, 6]));   // doesn't stack; Sunder+ / Sunder++ (-6, David 2026-10-29) replace Sunder
-    // Suppressing Fire (ranged): Attack -2, melee and ranged defense -2, movement -2 (min 1), no Hold/Brace/Anti-Cavalry/Charge Reflection until the end of its next turn
+    // Suppressing Fire (ranged): Attack -2, melee and ranged defense -2, movement -1 (min 1), no Hold/Brace/Anti-Cavalry/Charge Reflection until the end of its next turn
     if (ranged && trait(attacker, 'suppressing fire')) { fx(defender).suppressed = true; suppressedNow = true; }
   }
   fx(attacker).attackedOnce = true;                                                        // Shock Troop: only the first attack of the battle

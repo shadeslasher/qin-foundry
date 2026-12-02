@@ -68,10 +68,10 @@ test('Suppressing Fire: a hit gives the target Attack -2 until the end of its ne
   assert.ok(!m.D.fx.suppressed);
 });
 
-test('Suppressing Fire (2026-10-29; -2 since 2026-11-30): melee and ranged defense -2, movement -2 (min 1), Hold/Brace/Anti-Cavalry/Charge Reflection lost; result flags the animation', () => {
+test('Suppressing Fire (2026-10-29; -2 since 2026-11-30; movement -1 since 2026-12-02): melee and ranged defense -2, movement -1 (min 1), Hold/Brace/Anti-Cavalry/Charge Reflection lost; result flags the animation', () => {
   const { s, A, D, r } = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d', { move: 4 }), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
   assert.ok(r.suppressed, 'the attack result says it landed (UI plays the Suppressed animation)');
-  assert.strictEqual(R.movementOf(s, D), 2, 'movement 4 - 2');
+  assert.strictEqual(R.movementOf(s, D), 3, 'movement 4 - 1');
   assert.strictEqual(part(rollOf(s, D, 'defender', A), /^Suppressed: melee defense/), -2);
   assert.strictEqual(part(rollOf(s, D, 'defender', A, { ranged: true }), /^Suppressed: ranged defense/), -2, 'ranged defense too');
   D.round.holding = true; D.traitTiers = { brace: 1, 'anti-cavalry': 2, 'charge reflection': 1 };
@@ -82,8 +82,8 @@ test('Suppressing Fire (2026-10-29; -2 since 2026-11-30): melee and ranged defen
   assert.strictEqual(R.movementOf(s, D), 4, 'wears off');
   assert.ok(part(rollOf(s, D, 'defender', A), /^Holding/) > 0 && part(rollOf(s, D, 'defender', A), /^Anti-Cavalry/) > 0);
   // movement never below 1
-  const slow = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d', { move: 2 }), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
-  assert.strictEqual(R.movementOf(slow.s, slow.D), 1, 'move 2 - 2 stays at 1');
+  const slow = duel(unitType('a', { weapon: 'ranged', rangeMax: 3 }), unitType('d', { move: 1 }), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
+  assert.strictEqual(R.movementOf(slow.s, slow.D), 1, 'move 1 - 1 stays at 1');
   // only ranged attacks suppress
   const m = duel(unitType('a'), unitType('d'), [9, 0, 0, 0], traits({ 'suppressing fire': 1 }));
   assert.ok(!m.D.fx.suppressed && !m.r.suppressed);
