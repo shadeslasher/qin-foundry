@@ -142,6 +142,8 @@ const mx = (u) => Math.max(1, Number(u && u.maxMen) || 100);
  *  or officers"): officer-led enemy units count this much of their worth as targets (unless an objective is about them),
  *  the extra for destroying a unit and the pull of weakened units are scaled down. */
 const FAIR = { officer: 0.7, kill: 0.5, weak: 0.5 };
+/** A foe worth a duelist's challenge: an officer's melee unit (archers and crossbowmen behind a line are not; David, 2026-12-02). */
+const worthyFoe = (s, e) => !!(e && e.officerId && (E.typeOf(s, e) || {}).weapon !== 'ranged');
 const DUELIST_OFFICER = 1.6; // how much more a duelist officer (rash or glory-seeking Vanguard/Champion) values hurting an enemy officer's unit (David, 2026-12-02)
 
 /** The AI's scoring weights (2026-11-26): today's values. The self-play tuner (sims only) gives each alliance its own set through
@@ -190,7 +192,7 @@ function outcomeScore(a, b, side, S, M) {
     // a unit put out of the fight stops hurting the side: finishing one counts extra (more for the bold and the glory-seeking)
     const lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
     if (!mine && M && M.glory > 1 && (u0.officerId || (Number(E.typeOf(a, u0)?.tier) || 0) >= 3)) w *= M.glory; // famous foes
-    if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= (M && M.officerW) || FAIR.officer; // fair play: no singling out the officers (duelists do, David 2026-12-02)
+    if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= (M && M.officerW && worthyFoe(a, u0)) ? M.officerW : FAIR.officer; // fair play: no singling out the officers (duelists seek worthy foes, David 2026-12-02)
     v += sign * w * (dm + A.morale * dmo + lost);
   }
   return v;
@@ -1143,10 +1145,11 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
     const hunted = foes.filter(e => S.hunt.has(e.id));
     if (hunted.length) v += A.huntClose * w * (nearest(u0, hunted) - nearest(u1, hunted));
     // duelists (rash or glory-seeking Vanguards and Champions) seek out the enemy's officers, at half the pull of a hunted unit (David, 2026-12-02)
-    if (M.duelist && !job) { const offs = foes.filter(e => e.officerId); if (offs.length) v += 0.5 * A.huntClose * w * (nearest(u0, offs) - nearest(u1, offs)); }
+    // only worthy foes (melee officers' units) he could meet this turn or next: no chasing archers behind a line
+    if (M.duelist && !job) { const mv = E.movementOf(s0, u0); const offs = foes.filter(e => e.officerId && worthyFoe(s0, e) && E.manhattan(e, u0) <= 2 * mv + 1); if (offs.length) v += 0.5 * A.huntClose * w * (nearest(u0, offs) - nearest(u1, offs)); }
     if (P.lookahead) {
       const reach = E.movementOf(s1, u1) + (ranged ? t.rangeMax || 1 : 1);
-      const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? ((M && M.officerW) || FAIR.officer) : 1));
+      const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? ((M && M.officerW && worthyFoe(s1, e)) ? M.officerW : FAIR.officer) : 1));
       if (weak.length) v += A.lookahead * FAIR.weak * w * Math.max(...weak);
     }
   }
