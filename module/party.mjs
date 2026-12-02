@@ -5,6 +5,7 @@
 import { officerEligibility } from "./officer-rules.mjs";
 import { RecruitApp, pickArmies, armiesFor, cityRecruiting } from "./recruit.mjs";
 import { PromoteApp } from "./promote.mjs";
+import { GiveUnitApp, moveUnit } from "./give-unit.mjs";
 import { EquipmentPicker, equipmentOf } from "./equipment.mjs";
 import { ownerFolder } from "./new-unit.mjs";
 import { partyOfficers, addToParty, removeFromParty, assignOfficer, isPartyOfficer } from "./officer-codex.mjs";
@@ -132,6 +133,8 @@ export class PartyPanel extends foundry.applications.api.ApplicationV2 {
       heal: PartyPanel.#act, morale: PartyPanel.#act, open: PartyPanel.#open,
       recruit: PartyPanel.#recruit, promote: PartyPanel.#promote, armies: PartyPanel.#armies, coin: PartyPanel.#coin,
       removeUnit: (ev, el) => removeUnit(game.actors.get(el.dataset.id)),
+      giveUnit: (ev, el) => GiveUnitApp.open(el.dataset.id),
+      moveUnit: (ev, el) => moveUnit(game.actors.get(el.dataset.id), ownerOf),
       disband: async (ev, el) => { const { disbandUnit } = await import("./recruit.mjs"); await disbandUnit(game.actors.get(el.dataset.id)); },
       equip: (ev, el) => EquipmentPicker.open(game.actors.get(el.dataset.id)),
       partyTab: (ev, el) => { setTab(el.dataset.tab); PartyPanel.refresh(); },   // not "tab": Foundry 14 keeps that action name for its own tabs
@@ -241,6 +244,7 @@ export class PartyPanel extends foundry.applications.api.ApplicationV2 {
           <button type="button" data-action="promote" data-id="${a.id}"><i class="fa-solid fa-angles-up"></i> Promote</button>` : ""}
           ${gm ? `<button type="button" data-action="heal" data-scope="unit" data-id="${a.id}"><i class="fa-solid fa-heart-pulse"></i> Heal</button>
           <button type="button" data-action="morale" data-scope="unit" data-id="${a.id}" data-tooltip="Set morale to its default (${DEFAULT_MORALE}, more for Disciplined units)"><i class="fa-solid fa-flag"></i> Reset morale</button>
+          <button type="button" data-action="moveUnit" data-id="${a.id}" data-tooltip="Give this unit to another player"><i class="fa-solid fa-right-left"></i> Move to…</button>
           <button type="button" data-action="removeUnit" data-id="${a.id}" data-tooltip="Take it out of the party (kept in the Actors list)"><i class="fa-solid fa-user-minus"></i> Remove</button>` : ""}
           ${a.isOwner && !gm ? `<button type="button" class="qin-pd-danger" data-action="disband" data-id="${a.id}" data-tooltip="Gone for good, no budget back"><i class="fa-solid fa-trash"></i> Disband</button>` : ""}
           ${gm ? `<button type="button" class="qin-pd-danger" data-action="disband" data-id="${a.id}" data-tooltip="Gone for good, no budget back"><i class="fa-solid fa-trash"></i> Disband</button>` : ""}</div></aside>`;
@@ -258,12 +262,13 @@ export class PartyPanel extends foundry.applications.api.ApplicationV2 {
       const facts = [pc ? `<a class="qin-pr-pc" data-action="pcSheet" data-id="${g.user.id}" data-tooltip="Open ${esc(pc.name)}'s character sheet">${esc(pc.name)}</a>` : "", rankTag,
         pc ? `<span class="qin-party-money budget" data-tooltip="Army budget: pays for units, equipment and upkeep"><i class="fa-solid fa-sack-dollar"></i> ${budgetOf(pc).toLocaleString()}</span>${addBudget}` : "",
         coin !== undefined ? `<span class="qin-party-money" data-tooltip="Personal coins (not for the army)"><i class="fa-solid fa-coins"></i> ${coin.toLocaleString()} coin</span>${addCoin}` : "",
-        `${upkeep(g.units)}/mo`, c ? `<span data-tooltip="${esc(c.why ?? "")}">command ${c.used}/${c.limit}</span>` : `${g.units.length} unit${g.units.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+        `${upkeep(g.units)}/mo`, c ? `<span class="${c.used > c.limit ? "qin-pr-over" : ""}" data-tooltip="${esc(c.why ?? "")}${c.used > c.limit ? " · over the cap: no recruiting until back under it" : ""}">command ${c.used}/${c.limit}</span>` : `${g.units.length} unit${g.units.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
       const canAct = gm || mine;
       return `<div class="qin-pr-player">
         <a class="qin-party-fold" data-action="fold" data-id="${g.user.id}" data-tooltip="${f ? "Show" : "Hide"} ${esc(g.user.name)}'s units"><i class="fa-solid fa-chevron-${f ? "right" : "down"}"></i></a>
         <span class="qin-party-dot" style="background:${esc(g.user.color?.css ?? g.user.color ?? "#888")}"></span>${pc ? `<a class="qin-pr-pc" data-action="pcSheet" data-id="${g.user.id}" data-tooltip="Open ${esc(pc.name)}'s character sheet"><b>${esc(g.user.name)}</b></a>` : `<b>${esc(g.user.name)}</b>`}<span class="qin-pr-facts">${facts}</span>
         <span class="qin-pr-pbtns">${canAct && !cityRecruiting() ? `<button type="button" data-action="recruit" data-id="${g.user.id}"><i class="fa-solid fa-plus"></i> Recruit</button>` : ""}
+          ${gm ? `<button type="button" data-action="giveUnit" data-id="${g.user.id}" data-tooltip="Give ${esc(g.user.name)} any unit (GM: free, can skip the unit cap)"><i class="fa-solid fa-gift"></i> Give unit</button>` : ""}
           ${canAct ? `<button type="button" data-action="promote" data-id="${g.user.id}" data-tooltip="Promote or side-grade ${esc(g.user.name)}'s units"><i class="fa-solid fa-angles-up"></i> Promote</button>` : ""}
           ${gm && !cityRecruiting() ? `<button type="button" class="ic" data-action="armies" data-id="${g.user.id}" data-tooltip="Choose which armies ${esc(g.user.name)} can recruit from"><i class="fa-solid fa-chess-rook"></i></button>` : ""}
           ${gm ? `<button type="button" class="ic" data-action="heal" data-scope="player" data-id="${g.user.id}" data-tooltip="Heal ${esc(g.user.name)}'s units"><i class="fa-solid fa-heart-pulse"></i></button>

@@ -1641,3 +1641,13 @@ a.qin-pr-rank .fa-pen { opacity: .6; }
 .qin-opt-pv .q { font-size: calc(var(--qin-scale, 1.15) * 0.875rem); margin-bottom: 3px; }
 .qin-opt-ft { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px 8px; border-top: 1px solid rgba(128,128,128,.35); font-size: .85em; opacity: .85; }
 .qin-opt-ft button { width: auto; flex: 0 0 auto; padding: 2px 10px; }
+
+/* Give unit (GM) and over-the-cap command count (David, 2026-12-01) */
+.qin-pr-over, .qin-gu-over { color: #e8826a; font-weight: 600; }
+.qin-give .window-content { display: flex; flex-direction: column; }
+.qin-give .qin-gu-search { padding: 4px 0 6px; }
+.qin-give .qin-gu-search input { width: 100%; }
+.qin-give .qin-gu-list { flex: 1; overflow-y: auto; min-height: 0; }
+.qin-give .qin-gu-foot { border-top: 1px solid rgba(201,165,74,.35); padding-top: 8px; margin-top: 6px; display: grid; gap: 5px; }
+.qin-give .qin-gu-foot label { display: flex; gap: 6px; align-items: center; }
+.qin-give .qin-gu-foot p { margin: 0; font-size: 12px; }
