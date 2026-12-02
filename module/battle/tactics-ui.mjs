@@ -524,10 +524,9 @@ export function drawSiegeOverlays() {
     bar.position.set(gx + (gw - w) / 2, gy + gh - h - size * 0.06); // along the bottom of the gate (David, 2026-11-01)
     c.addChild(bar);
   }
-  // ladders show above the tokens standing on or beside them (David, 2026-12-02), but under animations (attack and skill
-  // effects sit higher in the same group): just above the token layer, at ground elevation
+  // ladders show over the whole unit standing on or beside them, its stand and bars included (David, 2026-12-02)
   const lc = ladders.length ? new PIXI.Container() : null;
-  if (lc) { lc.eventMode = "none"; Object.assign(lc, { elevation: 0, sortLayer: 710, sort: 1e6, zIndex: 1e6 }); }
+  if (lc) { lc.eventMode = "none"; lc.zIndex = 1e6; }
   for (const k of ladders) {
     const [x, y] = k.split(",").map(Number), info = b.siege.ladderInfo?.[k];
     const l = drawLadder(size * 0.95); l.alpha = 0.95;
@@ -550,7 +549,7 @@ export function drawSiegeOverlays() {
   const layer = canvas.tokens ?? canvas.interface ?? canvas.stage;
   layer.addChildAt?.(c, 0) ?? layer.addChild(c);
   siegeLayer = c;
-  if (lc) { const pg = canvas.primary; if (pg) { pg.addChild(lc); pg.sortDirty = true; } else layer.addChild(lc); ladderLayer = lc; }
+  if (lc) { const tl = canvas.tokens ?? layer; tl.addChild(lc); if (tl.sortableChildren !== undefined) tl.sortChildren?.(); ladderLayer = lc; }
 }
 
 /* ------------------------------------------------------------ the trigger animation */
