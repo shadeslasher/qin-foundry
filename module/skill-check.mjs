@@ -44,6 +44,19 @@ function rollLabel(c, actor) {
   return `Roll (${actor.name}: ${ASPECTS[c.aspect]?.label} ${a}${c.skill ? ` + ${skillLabel(c.skill).replace(/ \(.*\)$/, "")}${spec ? ` (${spec})` : ""} ${sk?.value ?? 0}` : ""})`;
 }
 
+/** Inner strength (rulebook: +1 per 2 Chi, up to the Earth aspect): the player picks it before rolling (David, 2026-12-01). */
+const chiPick = {};
+function chiPicker(id, actor) {
+  if (!actor?.isCharacter) return "";
+  const earth = Number(actor.system?.aspects?.earth ?? 0); if (earth < 1) return "";
+  const cur = Math.min(chiPick[id] ?? 0, earth), chi = actor.system?.chi?.value ?? 0;
+  const opts = Array.from({ length: earth + 1 }, (_, n) => `<option value="${n}" ${n === cur ? "selected" : ""}>${n ? `+${n} (${n * 2} Chi${n * 2 > chi ? ", goes negative" : ""})` : "No Chi"}</option>`).join("");
+  return `<label class="qin-sc-chi" data-tooltip="Inner strength: +1 to the roll for every 2 Chi, up to your Earth (${earth}). You have ${chi} Chi."><i class="fa-solid fa-yin-yang"></i> Chi <select data-sc-chi="${id}">${opts}</select></label>`;
+}
+function wireChi(root) {
+  for (const sel of root.querySelectorAll?.("select[data-sc-chi]") ?? []) sel.onchange = (e) => { chiPick[sel.dataset.scChi] = Number(e.target.value) || 0; };
+}
+
 /* ------------------------------------------------------------------ chat cards */
 function askCardHTML(c) {
   return `<div class="qin-sc" data-sc="${c.id}"><div class="k">Skill check</div><div class="t">${esc(checkTitle(c))}</div>
@@ -107,7 +120,7 @@ export async function closeCheck(id) {
 
 /* ------------------------------------------------------------------ rolling */
 /** A player rolls for his character (or the GM for an NPC actor). */
-export async function rollForCheck(id, actor = null) {
+export async function rollForCheck(id, actor = null, inner = null) {
   const c = getCheck(id); if (!c) return ui.notifications.warn("That skill check is no longer open.");
   const gmNpc = game.user.isGM && actor;
   actor ??= game.user.character;
@@ -118,7 +131,8 @@ export async function rollForCheck(id, actor = null) {
   if (rolling.has(id + key)) return;
   rolling.add(id + key);
   try {
-    const res = await actor.rollTest({ prompt: false, aspect: c.aspect, skill: c.skill, st: c.hide ? "" : c.st, modifier: c.mod, label: `Skill check: ${checkTitle(c)}${c.label ? ` · ${c.label}` : ""}` });
+    inner = gmNpc ? 0 : Math.max(0, Number(inner ?? chiPick[id] ?? 0) || 0);
+    const res = await actor.rollTest({ prompt: false, inner, aspect: c.aspect, skill: c.skill, st: c.hide ? "" : c.st, modifier: c.mod, label: `Skill check: ${checkTitle(c)}${c.label ? ` · ${c.label}` : ""}` });
     if (!res) return;
     const r = { name: actor.name, total: res.total, double: !!res.dice?.double && !res.dice?.critFail, critFail: !!res.dice?.critFail };
     if (game.user.isGM) await record(id, key, r);
@@ -144,6 +158,7 @@ Hooks.on("renderChatMessageHTML", (m, html) => {
   if (r) { btn.disabled = true; btn.innerHTML = `Rolled: ${r.total}`; return; }
   if (!mine) { btn.remove(); return; }
   btn.innerHTML = `<i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}`;
+  btn.insertAdjacentHTML("beforebegin", chiPicker(id, game.user.character)); wireChi(btn.parentElement);
   btn.onclick = (e) => { e.preventDefault(); rollForCheck(id); };
 });
 
@@ -168,8 +183,9 @@ const Overlay = {
     this.el.innerHTML = `<div class="k">Skill check${game.user.isGM ? `<a class="x" title="Take the check off the cutscene"><i class="fa-solid fa-xmark"></i></a>` : ""}</div>
       <div class="t">${esc(checkTitle(c))}</div><div class="d">${c.label ? `${esc(c.label)} · ` : ""}${esc(diffText(c, game.user.isGM))}</div>
       ${mine ? (rolled ? (() => { const ok = !rolled.critFail && rolled.total >= c.st;
-        return `<div class="mine ${ok ? "ok" : "no"}">You rolled ${rolled.total} ${ok ? "✓ success" : `✕ ${rolled.critFail ? "critical failure" : "failed"}`}</div>`; })() : `<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
+        return `<div class="mine ${ok ? "ok" : "no"}">You rolled ${rolled.total} ${ok ? "✓ success" : `✕ ${rolled.critFail ? "critical failure" : "failed"}`}</div>`; })() : `${chiPicker(c.id, game.user.character)}<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
       <div class="who">${chips}</div>`;
+    wireChi(this.el);
     this.el.querySelector(".go")?.addEventListener("click", () => rollForCheck(c.id));
     this.el.querySelector(".x")?.addEventListener("click", () => closeCheck(c.id));
     this.el.style.display = "block"; void this.el.offsetWidth; this.el.classList.add("on");
@@ -268,6 +284,9 @@ function css() {
   .qin-sc .t { font-size: 16px; font-weight: bold; color: #f3ead4; margin: 1px 0; }
   .qin-sc .d { font-size: 12px; color: #c8bfa9; }
   .qin-sc button.qin-sc-roll { margin-top: 7px; width: 100%; background: #c9a85c; color: #1c1a17; border: none; font-weight: bold; line-height: 26px; }
+  .qin-sc-chi { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px 0 2px; font-size: 13px; color: #c8bfa9; }
+  .qin-sc-chi select { width: auto; height: 24px; background: rgba(0,0,0,.35); color: #ece6d6; border: 1px solid rgba(201,168,92,.45); }
+  #qin-sc-over .qin-sc-chi { margin-bottom: 6px; }
   .qin-sc button.qin-sc-roll:disabled { background: #4a4336; color: #c8bfa9; }
   .qin-sc .rs { margin-top: 6px; } .qin-sc .r { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid rgba(201,168,92,.25); padding: 3px 0; font-size: 12px; }
   .qin-sc .r small { color: #9c927c; } .qin-sc .good { color: #9fd08a; } .qin-sc .bad { color: #e08a7a; } .qin-sc .crit { color: #f3d47a; } .qin-sc .wait { color: #8d846f; font-style: italic; }
