@@ -240,7 +240,7 @@ export function buildState(battle, { useLastPosition = null, terrainFor = null }
       fierceCharge: fierce ? 1 + fierce[1].length : (traitTiersOf(sys.traits)['fierce charge'] || 0), // Fierce Charge EX = 4 (David, 2026-10-31)
       traitTiers: traitTiersOf(sys.traits), fx: tok.getFlag?.(SYSTEM_ID, "arrived") ? { ...(meta.fx ?? {}), reinforced: true } : (meta.fx ?? {}), // arrived as a reinforcement (battlefield skills)
       // players' units get siege equipment handed out at deployment (their stock); others carry what their sheet says
-      carry: meta.carry !== undefined ? meta.carry : ownerUserId(a) ? null : startingCarry(sys.traits),
+      carry: meta.carry !== undefined ? meta.carry : ownerUserId(a) || sys.category === "cavalry" ? null : startingCarry(sys.traits), // cavalry never carry siege equipment (David, 2026-12-02)
       mods: meta.mods ?? [], overwatch: !!meta.overwatch, heroicUsed: meta.heroicUsed ?? 0, lastHeroic: meta.lastHeroic ?? null,
       surrounded: meta.surrounded ?? false, round: meta.round ?? { activated: false, moved: false, cannotMove: false, holding: false, attacked: false, skillUsed: false, heroicUsed: false, meleeTarget: null, meleeAttacker: null },
     });

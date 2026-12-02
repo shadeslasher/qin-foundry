@@ -477,6 +477,22 @@ function drawGate(g, size, wallAt = () => false) {
   }
   return box;
 }
+/** Hover tooltip for ladders on the walls: who set them and in which round (David, 2026-12-02). */
+let ladderTip = null, ladderHoverOn = false;
+function ladderHover(ev) {
+  const b = getBattle(), lad = b.active && b.sceneId === canvas?.scene?.id ? b.siege?.ladders ?? [] : [];
+  if (!lad.length || !canvas?.ready || ev.target !== canvas.app.view) { ladderTip?.remove(); ladderTip = null; return; }
+  const p = canvas.canvasCoordinatesFromClient?.({ x: ev.clientX, y: ev.clientY }) ?? canvas.stage.toLocal({ x: ev.clientX, y: ev.clientY });
+  const size = gridSize(), gx = Math.floor(p.x / size), gy = Math.floor(p.y / size);
+  // the ladder's own square, or the ground square it leans from
+  const k = lad.find(q => { const [x, y] = q.split(",").map(Number), i = b.siege.ladderInfo?.[q]; return (x === gx && y === gy) || (i && x + i.dx === gx && y + i.dy === gy); });
+  if (!k) { ladderTip?.remove(); ladderTip = null; return; }
+  const i = b.siege.ladderInfo?.[k];
+  const text = i ? `Siege ladders · set by ${i.by} (round ${i.round})` : "Siege ladders";
+  if (!ladderTip) { ladderTip = document.createElement("div"); ladderTip.className = "qin-ladder-tip"; document.body.appendChild(ladderTip); }
+  ladderTip.textContent = text; ladderTip.style.left = (ev.clientX + 14) + "px"; ladderTip.style.top = (ev.clientY + 12) + "px";
+}
+function watchLadderHover() { if (ladderHoverOn) return; ladderHoverOn = true; document.addEventListener("pointermove", ladderHover); }
 /** Ladders set against wall squares (leaning on the square), and siege equipment lying on the ground. */
 export function drawSiegeOverlays() {
   if (siegeLayer && !siegeLayer.destroyed) siegeLayer.destroy({ children: true });
@@ -486,6 +502,7 @@ export function drawSiegeOverlays() {
   if (!b.active || b.sceneId !== canvas.scene?.id || !b.siege) return;
   const { ladders = [], dropped = [], gates = [] } = b.siege;
   if (!ladders.length && !dropped.length && !gates.length) return;
+  watchLadderHover();
   const size = gridSize(), c = new PIXI.Container(); c.eventMode = "none";
   const bm = canvas.scene?.getFlag?.(game.system?.id ?? "qin", "battlemap");
   const wallAt = (x, y) => !!bm && x >= 0 && y >= 0 && x < bm.cols && y < bm.rows && (bm.overlays?.[y * bm.cols + x] ?? []).some(o => o === "city-wall" || o === "city-gate" || o === "fortress-tower");
@@ -506,9 +523,14 @@ export function drawSiegeOverlays() {
     c.addChild(bar);
   }
   for (const k of ladders) {
-    const [x, y] = k.split(",").map(Number);
-    const l = drawLadder(size * 0.95);
-    l.position.set(x * size + size * 0.5, y * size + size * 0.5); l.rotation = 0.35; l.alpha = 0.95;
+    const [x, y] = k.split(",").map(Number), info = b.siege.ladderInfo?.[k];
+    const l = drawLadder(size * 0.95); l.alpha = 0.95;
+    if (info && (info.dx || info.dy)) { // leaning against the wall's edge from the side it was set from: half on the ground, half on the wall
+      l.position.set(x * size + size * 0.5 + info.dx * size * 0.5, y * size + size * 0.5 + info.dy * size * 0.5);
+      l.rotation = info.dx ? Math.PI / 2 : 0;
+      const sh = drawLadder(size * 0.95); sh.tint = 0x000000; sh.alpha = 0.35; sh.position.set(l.x + size * 0.04, l.y + size * 0.05); sh.rotation = l.rotation;
+      c.addChild(sh);
+    } else { l.position.set(x * size + size * 0.5, y * size + size * 0.5); l.rotation = 0.35; } // older battles: no side recorded
     c.addChild(l);
   }
   for (const d of dropped) {

@@ -1667,3 +1667,6 @@ a.qin-pr-rank .fa-pen { opacity: .6; }
 .qin-obj-changed.out { opacity: 0; transition: opacity .6s; }
 @keyframes qinObjIn { from { opacity: 0; transform: scaleY(.3); } to { opacity: 1; transform: none; } }
 .qin-obj-news h3 { margin: 0 0 4px; font-size: 1.05em; color: #7a5410; }
+
+/* ladder hover tooltip (2026-12-02) */
+.qin-ladder-tip { position: fixed; z-index: 1000; pointer-events: none; background: rgba(20,17,13,.92); color: #f0e6cc; border: 1px solid #d9a441; border-radius: 4px; padding: 3px 8px; font-size: 12.5px; white-space: nowrap; }

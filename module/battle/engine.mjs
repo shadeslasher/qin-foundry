@@ -878,7 +878,7 @@ function actionMenu(s, u) {
     drop: !!carrying(u),
     reinvigorate: canStillAct && hornReady(s, u) && hornTargets(s, u).length > 0,
     tend: canStillAct && medTargets(s, u).length > 0,
-    pickUp: canStillAct && !carrying(u) && !!(s.siege && s.siege.dropped.some(d => d.x === u.x && d.y === u.y)),
+    pickUp: canStillAct && !carrying(u) && !isCavalry(s, u) && !!(s.siege && s.siege.dropped.some(d => d.x === u.x && d.y === u.y)),
     openGate: canStillAct && gatesNear(s, u).some(g => g.state === 'locked' && gateKeyHolder(s, u, g)),
     closeGate: canStillAct && gatesNear(s, u).some(g => g.state === 'open' && gateKeyHolder(s, u, g) && !g.squares.some(([x, y]) => unitAt(s, x, y))),
     attackGate: canStillAct && gateTargets(s, u).length > 0,
@@ -2976,7 +2976,9 @@ const ACTIONS = {
     if (u.round.attacked || ac.forcedMarched) return err('Placing a ladder is the unit\'s action for the turn');
     if (carrying(u) !== 'ladders') return err('This unit has no siege ladders');
     if (!ladderTiles(s, u).some(([x, y]) => x === a.x && y === a.y)) return err('Pick a city wall square next to the unit without a ladder');
-    siegeState(s).ladders.push(a.x + ',' + a.y);
+    const sg = siegeState(s); sg.ladders.push(a.x + ',' + a.y);
+    // which side it leans from, who set it and when: the map draws it against that edge, the tooltip names them (David, 2026-12-02)
+    (sg.ladderInfo ||= {})[a.x + ',' + a.y] = { dx: Math.sign(u.x - a.x), dy: Math.sign(u.y - a.y), by: u.name, round: s.turn.round };
     u.carry = null; // the ladders are up
     u.round.attacked = true;
     log(s, u.name + ' sets ladders against the wall.', { type: 'ladder', x: a.x, y: a.y });
@@ -2987,6 +2989,7 @@ const ACTIONS = {
     const { u, act: ac } = r;
     if (u.round.attacked || ac.forcedMarched) return err('Picking up equipment is the unit\'s action for the turn');
     if (carrying(u)) return err('This unit already carries siege equipment');
+    if (isCavalry(s, u)) return err('Cavalry can\'t carry siege equipment'); // (David, 2026-12-02)
     if (!(s.siege && s.siege.dropped.some(d => d.x === u.x && d.y === u.y))) return err('Nothing to pick up here');
     pickUpEquipment(s, u);
     u.round.attacked = true;

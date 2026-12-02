@@ -75,6 +75,7 @@ test('Place Ladder: needs ladders, a wall square next to it, ends the turn; the 
   must(R.act(s, P1, { type: 'placeLadder', unitId: u.id, x: 6, y: 3 }));
   assert.deepStrictEqual(s.siege.ladders, ['6,3']);
   assert.strictEqual(u.carry, null);
+  assert.deepStrictEqual(s.siege.ladderInfo['6,3'], { dx: 0, dy: -1, by: u.name, round: 1 }, 'leans from the side it was set from (2026-12-02)');
   assert.ok(!s.turn.activation || s.turn.activation.unitId !== u.id, 'ends the turn');
 });
 
@@ -270,4 +271,18 @@ test('catapults: a ranged unit on a catapult square bombards an enemy gate up to
   const far = add(s, { typeId: 'inf', side: 'enemy', x: 12, y: 13 }); // no catapult: only next to a gate
   s.turn.activation = { unitId: far.id, step: 'move', started: true };
   assert.ok(!R.actionMenu(s, far).attackGate);
+});
+
+test('cavalry can\'t pick up dropped siege equipment (David, 2026-12-02)', () => {
+  const s = city();
+  s.library.unitTypes.push({ ...s.library.unitTypes.find(t => t.id === 'inf'), id: 'cav1', category: 'cavalry', move: 5 });
+  const c = add(s, { typeId: 'cav1', side: 'player', owner: 'p1', x: 6, y: 1 });
+  add(s, { typeId: 'inf', side: 'enemy', x: 12, y: 12 });
+  s.siege.dropped = [{ x: 6, y: 1, kind: 'ladders' }];
+  must(R.act(s, HOST, { type: 'startBattle' })); must(R.act(s, HOST, { type: 'skipTactics' }));
+  dice([0, 0]); must(R.act(s, HOST, { type: 'startRound' }));
+  must(R.act(s, P1, { type: 'claim' })); must(R.act(s, P1, { type: 'begin', unitId: c.id }));
+  assert.ok(!R.actionMenu(s, c).pickUp, 'no Pick Up for cavalry');
+  assert.ok(!R.act(s, P1, { type: 'pickUpEquipment', unitId: c.id }).ok);
+  assert.strictEqual(c.carry || null, null);
 });
