@@ -111,8 +111,9 @@ function css() {
   if (document.getElementById("qin-cutscene-css")) return;
   const s = document.createElement("style"); s.id = "qin-cutscene-css";
   s.textContent = `
-  #qin-cutscene { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: auto; font-family: var(--qin-font, Signika, sans-serif); color: #ece6d6; }
+  #qin-cutscene { position: fixed; inset: 0; z-index: 95; overflow: hidden; pointer-events: auto; font-family: var(--qin-font, Signika, sans-serif); color: #ece6d6; }
   #qin-cutscene.gm { z-index: 5; pointer-events: none; }                  /* the GM keeps the map and the interface */
+  body:has(#qin-cutscene) #qin-dock { z-index: 96; }                     /* players keep the Command dock over the scene (David, 2026-12-01) */
   #qin-cutscene .bar { position: absolute; left: 0; right: 0; height: 25vh; background: #000; z-index: 5; transition: transform .7s cubic-bezier(.3,.7,.3,1); }
   #qin-cutscene .bar.t { top: 0; transform: translateY(-101%); } #qin-cutscene .bar.b { bottom: 0; transform: translateY(101%); }
   #qin-cutscene.in .bar { transform: none; }
