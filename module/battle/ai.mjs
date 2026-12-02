@@ -100,7 +100,7 @@ const cloneJ = (v) => {
   if (v === null || typeof v !== 'object') return (typeof v === 'number' && !isFinite(v)) ? null : v;
   if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) { const x = v[i]; a[i] = (x === undefined || typeof x === 'function') ? null : cloneJ(x); } return a; }
   if (typeof v.toJSON === 'function') return JSON.parse(JSON.stringify(v));
-  const o = {}; for (const k in v) { if (!Object.prototype.hasOwnProperty.call(v, k)) continue; const x = v[k]; if (x === undefined || typeof x === 'function') continue; o[k] = cloneJ(x); } return o;
+  const o = {}, ks = Object.keys(v); for (let i = 0; i < ks.length; i++) { const k = ks[i], x = v[k]; if (x === undefined || typeof x === 'function') continue; o[k] = (x === null || typeof x !== 'object') ? ((typeof x === 'number' && !isFinite(x)) ? null : x) : cloneJ(x); } return o;
 };
 /** A copy of the state for trying things out. The map and the library are shared (never changed by a turn). */
 export function fork(s) {
@@ -1299,7 +1299,23 @@ function replyScore(s, uid, side, areas, S) {
  * Candidate plans for the unit whose activation is under way: where to move (or stay), then attack, hold or end.
  * Returns [{ actions, score }] best first. `s` must be the full state; the AI only uses what its side can see.
  */
+// Speed-up (2026-12-02): the same search on the same position gives the same plans (its dice are seeded from the unit and
+// the round), so a search is remembered under the whole position and its options. The pick of which unit goes searches
+// each unit's turn, then the unit picked searches again from that same position when its turn begins.
+const PLC = new WeakMap();
 export function plans(s, unitId, opts = {}) {
+  const ok = !opts.strategy && !opts.mind && Object.values(opts).every(v => v === null || typeof v !== 'object');
+  if (!ok || !s.library) return plans0(s, unitId, opts);
+  const st = {}; for (const k of Object.keys(s)) if (k !== 'log' && k !== 'map' && k !== 'library') st[k] = s[k];
+  const o = {}; for (const k of Object.keys(opts).sort()) if (opts[k] !== undefined && opts[k] !== false) o[k] = opts[k];
+  const key = unitId + '|' + JSON.stringify(o) + '|' + JSON.stringify(st);
+  let c = PLC.get(s.library); if (!c) { c = new Map(); PLC.set(s.library, c); }
+  let r = c.get(key);
+  if (!r) { if (c.size > 500) c.clear(); r = plans0(s, unitId, opts); c.set(key, r); }
+  else E.setRng(Math.random); // as a search leaves it
+  return r.map(x => ({ actions: cloneJ(x.actions), score: x.score }));
+}
+function plans0(s, unitId, opts = {}) {
   const u0full = E.unitById(s, unitId); if (!u0full) return [];
   const side = u0full.side, P = profile(opts.level ?? sideLevel(s, side));
   const base = knownState(s, side);
@@ -1465,7 +1481,7 @@ export function plans(s, unitId, opts = {}) {
       if (r.ok) { consider([...pre, { type: 'overwatch', unitId }], g); out[out.length - 1].score += 0.02 * worth(base, u0); }
     }
     // just end the turn here
-    { const g = fork(f); E.act(g, HOST, { type: 'endTurn', unitId }); consider([...pre, { type: 'endTurn', unitId }], g);
+    { const g = (f !== base && f !== rapid) ? f : fork(f); E.act(g, HOST, { type: 'endTurn', unitId }); /* last use of a per-square copy: end the turn on it, no new copy (speed-up 2026-12-02) */ consider([...pre, { type: 'endTurn', unitId }], g);
       // keeping a square or waiting for help without holding (holding only pays against melee): the same little extra as a hold
       if (!holdWorthIt(f, u)) { const gu = E.unitById(g, unitId); if (gu && ((job && job.kind === 'keep' && E.manhattan(gu, job.pt) <= 1) || S.posture === 'stall')) out[out.length - 1].score += 0.04 * worth(base, u0); } }
   }

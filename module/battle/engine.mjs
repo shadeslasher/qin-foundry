@@ -688,6 +688,7 @@ function reachable(s, u, budget) {
   const ignored = (x, y) => !!ign && (ignAll || (Array.isArray(ign) && SK.onTerrain(s, x, y, ign)));
   const through = SK.flag(s, u, 'passThroughEnemies'), wet = SK.flag(s, u, 'crossWater');
   const stopOn = SK.flag(s, u, 'stopOn');
+  const occ = new Map(); for (const v of s.units) if (alive(v)) { const kk = v.x + ',' + v.y; if (!occ.has(kk)) occ.set(kk, v); } // who stands where, once (speed-up 2026-12-02; same as unitAt)
   const mustStop = (x, y) => (x !== u.x || y !== u.y) && Array.isArray(stopOn) && SK.onTerrain(s, x, y, stopOn); // zone of control removed (David, 2026-12-01)
   while (q.length) {
     let bi = 0;
@@ -706,7 +707,7 @@ function reachable(s, u, budget) {
       const fcThrough = Math.min(6, fc + (burningAt(x, y) && key(x, y) !== start ? 1 : 0)); // fires walked through (not where it stops)
       const sk = k + ',' + nm + ',' + nr + ',' + fcThrough + ',' + nrd;
       if (seen.has(sk) && seen.get(sk) <= nn) continue;
-      const o = unitAt(s, nx, ny);
+      const o = occ.get(k) || null;
       if (o && (trait(o, 'heavy') || !stealthFriends(alliance(o.side), alliance(u.side))) && !(through && hostile(o, u))) continue;
       seen.set(sk, nn); nodes.push([nx, ny, ni]); const nni = nodes.length - 1; q.push([nx, ny, nn, nm, nr, fcThrough, nrd, nni]);
       if (o) continue; // pass through friends, never stop on them
@@ -728,7 +729,23 @@ function reachable(s, u, budget) {
  * Everywhere a unit threatens this turn: tiles it can move to (normal move), plus the tiles it could attack
  * from any of them (range bonuses, minimum range and Hybrid melee included). Keys are "x,y".
  */
+// Speed-up (2026-12-02): a unit's threat area depends only on its own square, movement, range, ground rules and traits and
+// on who stands within its reach, so it is remembered per map under exactly those (not when a siege can change the ground).
+const TAC = new WeakMap();
 function threatArea(s, u) {
+  if (s.siege || !s.map) return threatArea0(s, u);
+  const move = movementOf(s, u), t = typeOf(s, u) || {}, ranged = t.weapon === 'ranged';
+  const fl = ['ignoreTerrainCost', 'passThroughEnemies', 'crossWater', 'stopOn'].map(f => JSON.stringify(SK.flag(s, u, f) ?? null)).join('|');
+  const hi = ranged && onCatapult(s, u) ? 'C' : (t.rangeMax || 1) + (ranged ? rangeBonus(s, u) : 0);
+  let k = u.id + '|' + u.typeId + '|' + u.side + '|' + u.x + ',' + u.y + '|' + move + '|' + hi + '|' + (t.rangeMin || 1) + '|' + (ranged && hybridOf(u) ? 1 : 0) + '|' + fl + '|' + JSON.stringify(u.traitTiers || null) + '|' + JSON.stringify(u.fx || null);
+  const far = move + 1;
+  for (const o of s.units) if (alive(o) && o !== u && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) <= far) k += ';' + o.x + ',' + o.y + alliance(o.side)[0] + (trait(o, 'heavy') ? 'h' : '');
+  let c = TAC.get(s.map); if (!c) { c = new Map(); TAC.set(s.map, c); }
+  let r = c.get(k);
+  if (!r) { if (c.size > 200000) c.clear(); r = threatArea0(s, u); c.set(k, r); }
+  return r;
+}
+function threatArea0(s, u) {
   const key = (x, y) => x + ',' + y;
   const move = movementOf(s, u);
   const moveSet = new Set(move ? reachable(s, u, move).keys() : []);

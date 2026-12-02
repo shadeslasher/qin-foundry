@@ -251,7 +251,8 @@ function reaching(s, u, kind) {
 }
 function reachingAll(s, u, kind) {
   const out = [];
-  for (const X of live(s)) {
+  for (const X of s.units) {
+    if (!X.officerId || !E.alive(X)) continue; // only officers' units carry passives (speed-up 2026-12-02: no list copy, same order)
     const sp = specsOf(s, X);
     const p = sp && sp.passive;
     if (p && p[kind] && !(X.id !== u.id && ally(X, u) && cutOff(u, X)))
