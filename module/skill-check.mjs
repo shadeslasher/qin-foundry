@@ -167,7 +167,8 @@ const Overlay = {
     }).join("");
     this.el.innerHTML = `<div class="k">Skill check${game.user.isGM ? `<a class="x" title="Take the check off the cutscene"><i class="fa-solid fa-xmark"></i></a>` : ""}</div>
       <div class="t">${esc(checkTitle(c))}</div><div class="d">${c.label ? `${esc(c.label)} · ` : ""}${esc(diffText(c, game.user.isGM))}</div>
-      ${mine ? (rolled ? `<div class="mine ${!rolled.critFail && rolled.total >= c.st && !c.hide ? "ok" : ""}">You rolled ${rolled.total}</div>` : `<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
+      ${mine ? (rolled ? (() => { const ok = !rolled.critFail && rolled.total >= c.st;
+        return `<div class="mine ${ok ? "ok" : "no"}">You rolled ${rolled.total} ${ok ? "✓ success" : `✕ ${rolled.critFail ? "critical failure" : "failed"}`}</div>`; })() : `<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
       <div class="who">${chips}</div>`;
     this.el.querySelector(".go")?.addEventListener("click", () => rollForCheck(c.id));
     this.el.querySelector(".x")?.addEventListener("click", () => closeCheck(c.id));
@@ -277,7 +278,7 @@ function css() {
   #qin-sc-over .k .x { position: absolute; right: 0; top: -2px; color: #c8bfa9; cursor: pointer; }
   #qin-sc-over .t { font-size: 22px; font-weight: bold; color: #f6ecd2; } #qin-sc-over .d { font-size: 13px; color: #c8bfa9; margin: 2px 0 8px; }
   #qin-sc-over .go { width: 100%; background: #c9a85c; color: #1c1a17; border: none; font-weight: bold; font-size: 15px; line-height: 32px; border-radius: 3px; cursor: pointer; }
-  #qin-sc-over .mine { font-size: 15px; color: #f3ead4; } #qin-sc-over .mine.ok { color: #9fd08a; }
+  #qin-sc-over .mine { font-size: 15px; color: #f3ead4; } #qin-sc-over .mine.ok { color: #9fd08a; } #qin-sc-over .mine.no { color: #e08a7a; }
   #qin-sc-over .who { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 13px; }
   #qin-sc-over .who .ok { color: #9fd08a; } #qin-sc-over .who .no { color: #e08a7a; } #qin-sc-over .who .w { color: #8d846f; }
   #qin-sc-panel { position: fixed; z-index: 100; left: 120px; top: 70px; width: 430px; max-height: calc(100vh - 90px); overflow: auto; padding: 10px 14px 14px;
