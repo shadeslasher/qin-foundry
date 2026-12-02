@@ -77,6 +77,7 @@ function battleEdits(scene) {
   for (const k of Object.keys(b.siege?.fires ?? {})) { const [x, y] = k.split(",").map(Number); edits.push({ x, y, overlay: "fire", on: true }); }
   // catapults the players set up at deployment (David, 2026-11-13); a burned one is gone
   for (const c of b.siege?.catapults ?? []) if (!b.siege?.burnt?.[c.x + "," + c.y]) edits.push({ x: c.x, y: c.y, overlay: "catapult", on: true }, ...(c.dir ? [{ x: c.x, y: c.y, dir: c.dir }] : [])); // dir: which way it faces (2026-12-01)
+  for (const [k, d] of Object.entries(b.siege?.catTurn ?? {})) if (!b.siege?.burnt?.[k]) { const [x, y] = k.split(",").map(Number); edits.push({ x, y, dir: d }); } // a map catapult its crew turned (2026-12-02)
   return edits;
 }
 
@@ -171,7 +172,7 @@ const battleMapKey = () => {
   if (!b.active) return "";
   return b.sceneId + "|" + [...(b.siege?.gates ?? []).filter(g => g.state === "burned").map(g => g.id),
     ...Object.keys(b.siege?.fires ?? {}).map(k => "f" + k), ...Object.keys(b.siege?.burnt ?? {}).map(k => "b" + k),
-    ...(b.siege?.catapults ?? []).map(c => "c" + c.x + "," + c.y + "d" + (c.dir || 0))].sort().join(",");
+    ...(b.siege?.catapults ?? []).map(c => "c" + c.x + "," + c.y + "d" + (c.dir || 0)), ...Object.entries(b.siege?.catTurn ?? {}).map(([k, d]) => "t" + k + "d" + d)].sort().join(",");
 };
 /** Called whenever the battle setting changes: one GM redraws when the drawn changes (burned gates) change. */
 export function syncBattleMap() {

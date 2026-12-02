@@ -613,8 +613,9 @@ function renderMenu(sub = null) {
     if (flags.takeBack) html += b("takeBack", "↶ Take back turn", true, "Not this unit after all: give the turn back (only before it does anything)");
     html += b("move", "Move", flags.move, flags.move ? "" : "Already moved or can't move");
     if (flags.openGate) html += b("openGate", "Open gate", true, "Unbar the gate next to this unit (owners from either side, anyone from inside the city). Ends the turn.");
-    if (flags.attackGate) html += b("attackGate", "Attack gate", true, "Batter the enemy's gate next to this unit, or bombard one up to 12 squares away from a catapult (ranged units only). Battering: Yin/Yang + Command + the unit's damage + its pen, doubled with a siege engine next to the gate. From a catapult: the catapult's attack roll (Yin/Yang, unit tier, Attack +6, skill effects; no officer Command) + Damage 10 + Pen 10. At 0 it breaks open. Ends the turn.");
+    if (flags.attackGate) html += b("attackGate", "Attack gate", true, "Batter the enemy's gate next to this unit, or bombard one in the catapult's firing arc (ranged units on a catapult). Battering: Yin/Yang + Command + the unit's damage + its pen, doubled with a siege engine next to the gate. From a catapult: the catapult's attack roll (Yin/Yang, unit tier, Attack +6, skill effects; no officer Command) + Damage 10 + Pen 10. At 0 it breaks open. Ends the turn.");
     if (flags.closeGate) html += b("closeGate", "Shut gate", true, "Shut and bar the gate next to this unit (the gateway must be empty). Ends the turn.");
+    if (flags.turnCatapult) html += b("turnCatL", "↺ Turn catapult", true, "Turn the catapult 45° anticlockwise. It fires only into the quarter circle it faces. Ends the turn.") + b("turnCatR", "↻ Turn catapult", true, "Turn the catapult 45° clockwise. It fires only into the quarter circle it faces. Ends the turn.");
     if (flags.pickUp) html += b("pickUp", "Pick up", true, "Take up the siege equipment lying here. Ends the turn.");
     if (flags.placeLadder) html += b("placeLadder", "Place Ladder", true, "Set siege ladders against a city wall square next to this unit. Ends the turn.");
     if (flags.drop) html += b("drop", "Drop equipment", true, "Put down the siege equipment this unit carries (free). Another unit can pick it up.");
@@ -681,6 +682,8 @@ function onMenuClick(ev) {
     case "closeGate": return send({ type: "closeGate", unitId: id });
     case "attackGate": return send({ type: "attackGate", unitId: id });
     case "pickUp": return send({ type: "pickUpEquipment", unitId: id });
+    case "turnCatL": return send({ type: "turnCatapult", unitId: id, step: -1 });
+    case "turnCatR": return send({ type: "turnCatapult", unitId: id, step: 1 });
     case "drop": return send({ type: "dropEquipment", unitId: id });
     case "setFire": return enterSetFire();
     case "extinguish": return enterExtinguish();

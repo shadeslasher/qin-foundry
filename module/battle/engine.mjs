@@ -358,11 +358,28 @@ function gateHostile(u, g) {
  *  Command and weapon skill and the unit's traits don't count; unit tier and battlefield-skill auras do. Splash Attack+
  *  (4 to each enemy next to the target). It bombards enemy gates up to 12 away: its attack roll + Damage 10 + Pen 10 (David, 2026-11-20). */
 const CATAPULT = { range: 12, damage: 10, pen: 10, attack: 6, splash: 2 };
-const CATAPULT_RANGE = CATAPULT.range;
+const CATAPULT_RANGE = CATAPULT.range, CATAPULT_REACH = CATAPULT.range + 0.5;
+/** Firing arcs (David, 2026-12-02): a catapult shoots only into the quarter circle it faces: within 12.5 squares in a straight
+ *  line and within 45° of its facing (the edge lines count), never at a square next to it. Facing: a crew's turn in battle
+ *  (siege.catTurn), else the catapult set up at deployment, else the map's drawing; none known: every way. */
+function catapultDir(s, x, y) {
+  const k = x + ',' + y, sg = s.siege, t = sg && sg.catTurn && sg.catTurn[k];
+  if (t) return t;
+  const c = sg && (sg.catapults || []).find(c => c.x === x && c.y === y); if (c && c.dir) return c.dir;
+  const tile = s.map && s.map.tiles && s.map.tiles[k];
+  return tile && Number.isFinite(tile.facingDeg) ? ((Math.round(tile.facingDeg / 45) % 8) + 8) % 8 + 1 : 0;
+}
+function inCatapultArc(s, u, tx, ty) {
+  const dx = tx - u.x, dy = ty - u.y;
+  if (Math.abs(dx) + Math.abs(dy) < 2 || dx * dx + dy * dy > CATAPULT_REACH * CATAPULT_REACH) return false;
+  const d = catapultDir(s, u.x, u.y); if (!d) return true;
+  const fa = (d - 1) * Math.PI / 4, fx = Math.cos(fa), fy = Math.sin(fa);
+  return dx * fx + dy * fy >= Math.SQRT1_2 * Math.hypot(dx, dy) - 1e-9;
+}
 const onCatapult = (s, u) => overlaysAt(s, u.x, u.y).includes('catapult') && !(s.siege && s.siege.burnt && s.siege.burnt[u.x + ',' + u.y]) && (typeOf(s, u) || {}).weapon === 'ranged'; // only ranged units work a catapult (David, 2026-11-04)
 const gateDist = (g, u) => Math.min(...g.squares.map(([x, y]) => Math.abs(x - u.x) + Math.abs(y - u.y)));
 const gateTargets = (s, u) => (onCatapult(s, u) || SK.flag(s, u, 'gateRange')
-  ? (s.siege && s.siege.gates ? s.siege.gates.filter(g => gateDist(g, u) <= Math.max(onCatapult(s, u) ? CATAPULT_RANGE : 0, Number(SK.flag(s, u, 'gateRange')) || 0)) : [])
+  ? (s.siege && s.siege.gates ? s.siege.gates.filter(g => (onCatapult(s, u) && g.squares.some(([x, y]) => inCatapultArc(s, u, x, y))) || gateDist(g, u) <= (Number(SK.flag(s, u, 'gateRange')) || 0)) : [])
   : gatesNear(s, u)).filter(g => gateHostile(u, g));
 /** Gates next to the unit. */
 const gatesNear = (s, u) => (s.siege && s.siege.gates ? s.siege.gates.filter(g => g.squares.some(([x, y]) => Math.abs(x - u.x) + Math.abs(y - u.y) === 1)) : []);
@@ -751,7 +768,7 @@ function threatArea(s, u) {
   if (s.siege || !s.map) return threatArea0(s, u);
   const move = movementOf(s, u), t = typeOf(s, u) || {}, ranged = t.weapon === 'ranged';
   const fl = ['ignoreTerrainCost', 'passThroughEnemies', 'crossWater', 'stopOn'].map(f => JSON.stringify(SK.flag(s, u, f) ?? null)).join('|');
-  const hi = ranged && onCatapult(s, u) ? 'C' : (t.rangeMax || 1) + (ranged ? rangeBonus(s, u) : 0);
+  const hi = ranged && onCatapult(s, u) ? 'C' + catapultDir(s, u.x, u.y) : (t.rangeMax || 1) + (ranged ? rangeBonus(s, u) : 0);
   let k = u.id + '|' + u.typeId + '|' + u.side + '|' + u.x + ',' + u.y + '|' + move + '|' + hi + '|' + (t.rangeMin || 1) + '|' + (ranged && hybridOf(u) ? 1 : 0) + '|' + fl + '|' + JSON.stringify(u.traitTiers || null) + '|' + JSON.stringify(u.fx || null);
   const far = move + 1;
   for (const o of s.units) if (alive(o) && o !== u && Math.abs(o.x - u.x) + Math.abs(o.y - u.y) <= far) k += ';' + o.x + ',' + o.y + alliance(o.side)[0] + (trait(o, 'heavy') ? 'h' : '');
@@ -893,6 +910,7 @@ function actionMenu(s, u) {
     drop: !!carrying(u),
     reinvigorate: canStillAct && hornReady(s, u) && hornTargets(s, u).length > 0,
     tend: canStillAct && medTargets(s, u).length > 0,
+    turnCatapult: canStillAct && onCatapult(s, u),
     pickUp: canStillAct && !carrying(u) && !isCavalry(s, u) && !!(s.siege && s.siege.dropped.some(d => d.x === u.x && d.y === u.y)),
     openGate: canStillAct && gatesNear(s, u).some(g => g.state === 'locked' && gateKeyHolder(s, u, g)),
     closeGate: canStillAct && gatesNear(s, u).some(g => g.state === 'open' && gateKeyHolder(s, u, g) && !g.squares.some(([x, y]) => unitAt(s, x, y))),
@@ -1102,7 +1120,7 @@ function rangeOk(s, attacker, defender) {
   const bonus = t.weapon === 'ranged' ? rangeBonus(s, attacker) + (tr ? tr.range : 0) : 0;
   // Hybrid units may fight next to them in melee
   if (d === 1 && t.weapon === 'ranged' && hybridOf(attacker)) return meleeLevelOk(s, attacker, defender);
-  if (onCatapult(s, attacker)) return d >= (t.rangeMin || 1) && d <= CATAPULT.range && !wallBlocksShot(s, attacker, defender) && !mountainShields(s, attacker, defender); // a catapult: 12 flat
+  if (onCatapult(s, attacker) && inCatapultArc(s, attacker, defender.x, defender.y)) return !wallBlocksShot(s, attacker, defender) && !mountainShields(s, attacker, defender); // a catapult shot: its firing arc (outside it, the unit's own attack)
   if (!(d >= (t.rangeMin || 1) && d <= Math.max(1, (t.rangeMax || 1) + bonus))) return false;
   if (t.weapon !== 'ranged') return meleeLevelOk(s, attacker, defender); // walls: melee needs the same level or a ladder
   return !wallBlocksShot(s, attacker, defender) && !mountainShields(s, attacker, defender);
@@ -1422,7 +1440,7 @@ function damageValue(s, u, ranged = false) {
  *  don't count for it; penalties enemies put on it still do. */
 function catapultShot(s, attacker, defender) {
   // every shot from a catapult (David, 2026-11-20); a Hybrid crew's melee blow at an adjacent enemy isn't a shot
-  return onCatapult(s, attacker) && !(hybridOf(attacker) && manhattan(attacker, defender) === 1);
+  return onCatapult(s, attacker) && inCatapultArc(s, attacker, defender.x, defender.y);
 }
 // Repeating (David, 2026-11-29): the unit's attack action is two shots, each doing half its final casualties (rounded up). After
 // the first, it picks a second target in range, the same one or another, or skips (offerSecond, kind 'repeat'). Both come from
@@ -2463,6 +2481,19 @@ const ACTIONS = {
     log(s, (s.players[owner]?.name || 'The GM') + ' sets up a catapult.', { type: 'catapult', x: a.x, y: a.y });
   },
   turnCatapult(s, actor, a) { // turn a placed catapult 45° (a.step: 1 clockwise, -1 the other way) (David, 2026-12-01)
+    if (a.unitId) { // in battle: the crew on a catapult (placed or the map's) turns it 45°, as its action for the turn (David, 2026-12-02)
+      const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
+      const { u, act: ac } = r;
+      if (!onCatapult(s, u)) return err('This unit isn\'t working a catapult');
+      if (u.round.attacked || ac.forcedMarched) return err('Turning the catapult is the unit\'s action for the turn');
+      const sg = siegeState(s), d0 = catapultDir(s, u.x, u.y) || 1, step = Number(a.step) < 0 ? -1 : 1, d = ((d0 - 1 + step) % 8 + 8) % 8 + 1;
+      const c = (sg.catapults || []).find(c => c.x === u.x && c.y === u.y);
+      if (c) c.dir = d; else (sg.catTurn ||= {})[u.x + ',' + u.y] = d;
+      log(s, u.name + ' turns its catapult to face ' + ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][d - 1] + '.', { type: 'catapultTurn', unit: u.id, x: u.x, y: u.y, dir: d });
+      u.round.attacked = true;
+      finishActivation(s, u);
+      return;
+    }
     const c = s.siege && (s.siege.catapults || []).find(c => c.x === a.x && c.y === a.y); if (!c) return err('No placed catapult there');
     if (!actor.host) {
       if (c.owner !== actor.id) return err('That catapult isn\'t yours');
@@ -3394,7 +3425,7 @@ function viewFor(s, viewer) {
 }
 
 export { setFireTiles, movementOf as _movementOf, endRound as _endRound, imperialAura as _imperialAura, hidesIn as _hidesIn, officerWeaponLevel, casualtiesOf, evasionOf, evadeCasualties, disciplinedBonus, warDrumsBonus, hornReady, hornTargets, medLeft, medTargets, medHeal, checkpointMorale, checkpointsPassed, overwatchFire as _overwatchFire, surroundAfterTurn as _surroundAfterTurn,
-  moveOptions, attackTargets, actionMenu, threatArea, extinguishTiles, waterNear, TACTIC_SIDES, tileRules, ladderTiles, climbTiles, insideCity, isWallTop, gateAt, gateHp, gateTargets, stairsAt,
+  catapultDir, inCatapultArc, moveOptions, attackTargets, actionMenu, threatArea, extinguishTiles, waterNear, TACTIC_SIDES, tileRules, ladderTiles, climbTiles, insideCity, isWallTop, gateAt, gateHp, gateTargets, stairsAt,
   newState, act, viewFor, prompt, reachable, duelTargets, movementOf, moraleState, visibleTo, rangeOk, mountainShields, fogOn, fogSees, fogSquares, sightBlocks,
   resolveAttack, buildRoll, skillCheck, ACTIVE_MIN_MORALE, LAST_STAND_MAX_MORALE, setRng, yinYang, typeOf, officerOf, unitById, SIDES, settle, advance,
   liveUnits, hostile, alliance, manhattan, unitAt, alive, trait as unitTrait, TAKE_BACK_KEYS, damageValue,
