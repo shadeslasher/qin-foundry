@@ -188,6 +188,21 @@ test('Fierce Charge tiers: +2 / +4 / +6 on a charge attack (2026-11-24; was +4 /
   assert.ok(full > half, 'full damage beats half (' + full + ' vs ' + half + ')');
 });
 
+test('Fierce Charge from a skill (a buff or a granted trait) counts on a charge (fix 2026-12-03)', () => {
+  const s = setup();
+  const a = add(s, { typeId: 'han_lancer_cav', side: 'player', owner: 'p1', x: 5, y: 1 });
+  const d = add(s, { typeId: 'yt_warriors', side: 'enemy', x: 5, y: 5 });
+  const u = R.unitById(s, a); u.fierceCharge = 0; u.traitTiers = { ...(u.traitTiers || {}), 'fierce charge': 2 };
+  must(R.act(s, HOST, { type: 'startBattle' })); must(R.act(s, HOST, { type: 'startRound' }));
+  must(R.act(s, P1, { type: 'claim' })); must(R.act(s, P1, { type: 'begin', unitId: a }));
+  s.freeMovement = false;
+  must(R.act(s, P1, { type: 'moveTo', unitId: a, x: 5, y: 4 }));
+  dice([3, 0, 0, 0]);
+  must(R.act(s, P1, { type: 'attack', unitId: a, targetId: d }));
+  const r = s.log.filter(e => e.detail && e.detail.type === 'attack').pop().detail.result;
+  assert.strictEqual(r.attackRoll.parts.filter(([l]) => /^Fierce Charge/.test(l)).reduce((t, [, v]) => t + v, 0), 4);
+});
+
 test('surrounding costs morale when an adjacent enemy ends its turn (a move alone, or undone, costs nothing)', () => {
   const s = setup();
   // enemy at (5,5) with a wall of player units on three sides; the fourth side gets closed by the mover

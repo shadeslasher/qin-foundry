@@ -210,7 +210,7 @@ function outcomeScore(a, b, side, S, M) {
 /** Raw-numbers guess at the casualties of a melee or ranged hit (no traits beyond the charge, no holds). */
 function naiveHit(s, att, def, tiles) {
   const ta = E.typeOf(s, att), td = E.typeOf(s, def);
-  const charge = ta.category === 'cavalry' && ta.weapon !== 'ranged' && tiles >= 2 ? [0, 2, 4, 6, 6][att.fierceCharge || 0] : 0; // charges add only the Fierce Charge bonus (0.123.0)
+  const charge = ta.category === 'cavalry' && ta.weapon !== 'ranged' && tiles >= 2 ? [0, 2, 4, 6, 6][Math.min(4, Math.max(att.fierceCharge || 0, E.unitTrait(att, 'fierce charge')))] : 0; // charges add only the Fierce Charge bonus (0.123.0)
   return E.casualtiesOf((ta.damage || 0) + 2 + charge, td.armor || 0, ta.armorPen || 0, 0, 0);
 }
 
@@ -218,7 +218,7 @@ function naiveHit(s, att, def, tiles) {
 function traitHit(s, att, def, tiles, holding) {
   const ta = E.typeOf(s, att), td = E.typeOf(s, def);
   const cav = ta.category === 'cavalry' && ta.weapon !== 'ranged';
-  const charge = cav && tiles >= 2 ? [0, 2, 4, 6, 6][att.fierceCharge || 0] : 0;
+  const charge = cav && tiles >= 2 ? [0, 2, 4, 6, 6][Math.min(4, Math.max(att.fierceCharge || 0, E.unitTrait(att, 'fierce charge')))] : 0;
   let armor = (td.armor || 0) + [0, 1, 2, 3][Math.min(3, E.unitTrait(def, 'reinforced armor'))];
   const sb = td.shield ? Math.min(4, E.unitTrait(att, 'shield breaker') || 0) : 0; // Shield Breaker: Attack +2/+4/+6/+6 against shields (≈ half as damage), EX ignores all armor
   if (cav && E.unitTrait(def, 'anti-cavalry')) armor += 2 * Math.min(3, E.unitTrait(def, 'anti-cavalry'));

@@ -1476,7 +1476,7 @@ function resolveAttackNow(s, attacker, defender, opts) {
   // reflection...). It gets no bonus of its own: only Fierce Charge adds to it (David, 2026-11-10; was +1 per tile past the first).
   const tilesMoved = opts.movedThisActivation ? (opts.tilesMoved || 0) : 0;
   // Fierce Charge trait on a charge attack: Fierce Charge +4, Fierce Charge+ +6, Fierce Charge++ +8 and the enemy behind takes half damage
-  const fierce = attacker.fierceCharge || 0;
+  const fierce = Math.max(attacker.fierceCharge || 0, trait(attacker, 'fierce charge')); // a skill that grants or steps Fierce Charge counts too (fix 2026-12-03: it used to be ignored)
   const chargeBase = !ranged && (at.category === 'cavalry' || SK.flag(s, attacker, 'asCharge')) && !SK.flag(s, defender, 'noChargeAgainst') ? Math.max(SK.flag(s, attacker, 'asCharge') ? 1 : 0, tilesMoved - 1) : 0;
   const fierceBonus = chargeBase > 0 ? [0, 2, 4, 6, 6][Math.min(4, fierce)] : 0; // +2 / +4 / +6, EX +6 and the unit behind takes full damage (David, 2026-11-24; was +4 / +6 / +8 from 2026-11-01)
   const chargeBonus = fierceBonus;      // what a charge adds to the attack (and what Charge Reflection turns back)
