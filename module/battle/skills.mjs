@@ -332,7 +332,7 @@ export function stat(s, u, name, ctx = {}) {
 // David, 2026-11-24: the AI should stand units where officers' passives (and actives about to be used) help them, without
 // letting that overrule the objective. Weights are the battlefield-skill budget's costs (claude/skill-budget.md).
 const AURA_W = { command: 2, attack: 1.5, commandAtk: 1.5, commandDef: 1, meleeDef: 1, rangedDef: 0.5, range: 1, armor: 1.5, pen: 2,
-  damage: 2, damageTaken: -1.5, enemyLoss: 0.5, enemyLossAtk: 0.5, moraleLossLess: 0.5, checkpointLess: 0.5 };
+  damage: 2, damageTaken: -1.5, enemyLoss: 0.5, enemyLossAtk: 0.5, moraleLossLess: 0.5, checkpointLess: 0.5, move: 1.5 }; // move (2026-12-08): movement auras count for the AI too
 /** Budget points of officers' battlefield-skill mods reaching u where it stands (negative for enemy debuffs). Conditional mods count half. */
 export function skillWorthAt(s, u) {
   let v = 0;
@@ -377,7 +377,10 @@ export function readyActiveAreas(s, X) {
     for (const m of (st.buff && st.buff.mods) || []) worth += (AURA_W[m.stat] || 0) * Math.abs(Number(m.value) || 0);
     if (typeof st.morale === 'number') worth += 0.1 * Math.abs(st.morale);
     if (st.status) worth += 1;
-    if (worth) out.push({ range: Number(w.range) || 0, side: w.side, worth: worth * 0.3 });
+    // ground it needs (David, 2026-12-08): the target filter's, or the one every buff of the step is conditional on
+    const mods = (st.buff && st.buff.mods) || [];
+    const ground = w.filter?.onTerrain || (mods.length && mods.every(m => m.if?.onTerrain) ? [...new Set(mods.flatMap(m => m.if.onTerrain))] : null);
+    if (worth) out.push({ range: Number(w.range) || 0, side: w.side, worth: worth * 0.3, ...(ground ? { ground } : {}) });
   }
   return out;
 }

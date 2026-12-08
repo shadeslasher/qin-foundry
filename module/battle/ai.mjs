@@ -1746,6 +1746,7 @@ export function decision(s, unitId, opts = {}) {
   const p = E.prompt(s);
   const u = E.unitById(s, unitId), side = u.side, P = profile(opts.level ?? sideLevel(s, side));
   if (p.kind === 'final' || !P.delay) return { type: 'decide', unitId, choice: 'act' };
+  if (gatherFirst(s, u)) return { type: 'decide', unitId, choice: 'hold' };
   // a combined attack: going after his partners is weighed against what he can do now and the risk of waiting
   // (enemies acting first); it's never an order (David, 2026-11-11)
   const S0 = strategy(s, side), sk = seenBy(s, side);
@@ -1759,6 +1760,40 @@ export function decision(s, unitId, opts = {}) {
   if (!foesToCome.length) return { type: 'decide', unitId, choice: 'act' };
   const sc = bestScore(s, unitId, { ...opts, level: P.level });
   return { type: 'decide', unitId, choice: holdValue(s, u, P, S0, foesToCome, sc) > sc ? 'hold' : 'act' };
+}
+
+/**
+ * Gather, then fire (David, 2026-12-08): an officer whose active buffs allies within a radius holds his turn while
+ * allies still to move this round can step into it, so more of them are covered when he fires. Allies are already drawn
+ * toward a ready active's radius (activeCover). Not when enemies would strike him first in numbers, and not for
+ * whole-army or self-only actives. Sims can turn it off per side: globalThis.__qinGatherOff = ['enemy'].
+ */
+export function gatherFirst(s, u) {
+  if ((globalThis.__qinGatherOff || []).includes(u.side)) return false;
+  const o = E.officerOf(s, u); if (!o || !E.skillCheck(s, u, o).ok) return false;
+  const areas = SK.readyActiveAreas(s, u).filter(a => a.side === 'allies' && a.range > 0);
+  if (!areas.length) return false;
+  const allies = E.liveUnits(s).filter(x => x.id !== u.id && E.alliance(x.side) === E.alliance(u.side));
+  let best = false;
+  for (const a of areas) {
+    const R = a.range;
+    // a buff that only works on certain ground: only the squares of that ground inside the radius count (2026-12-08)
+    const spots = [];
+    if (a.ground) for (let dx = -R; dx <= R; dx++) for (let dy = -R + Math.abs(dx); dy <= R - Math.abs(dx); dy++) {
+      const x = u.x + dx, y = u.y + dy;
+      if (x >= 0 && y >= 0 && x < s.map.cols && y < s.map.rows && SK.onTerrain(s, x, y, a.ground)) spots.push([x, y]);
+    }
+    if (a.ground && !spots.length) continue;
+    const covered = (x) => E.manhattan(x, u) <= R && (!a.ground || SK.onTerrain(s, x.x, x.y, a.ground));
+    const canCome = (x) => { const m = E.movementOf(s, x) + 1;
+      return a.ground ? spots.some(([sx, sy]) => Math.abs(sx - x.x) + Math.abs(sy - x.y) <= m) : E.manhattan(x, u) <= R + m; };
+    const inNow = allies.filter(covered).length;
+    const joiners = allies.filter(x => !x.round.activated && !covered(x) && canCome(x)).length;
+    if (joiners >= 2 && joiners >= 0.5 * Math.max(1, inNow)) { best = true; break; }
+  }
+  if (!best) return false;
+  const first = E.liveUnits(seenBy(s, u.side)).filter(e => E.hostile(e, u) && !e.round.activated && E.manhattan(e, u) <= reachOf(s, e)).length;
+  return first < 2;
 }
 
 /**
