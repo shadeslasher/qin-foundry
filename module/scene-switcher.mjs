@@ -116,6 +116,9 @@ function css() {
   #qin-ss .th img:not([src]) { visibility: hidden; }
   #qin-ss .th .tag { position: absolute; top: 4px; left: 4px; font-size: 10.5px; padding: 1px 6px; border-radius: 3px; background: rgba(0,0,0,.7); color: #ece6d6; }
   #qin-ss .th .tag.g { background: #3d6b30; color: #eaffdf; } #qin-ss .th .tag.r { background: #8a2f22; color: #ffe2da; }
+  #qin-ss .th .fav { position: absolute; top: 3px; right: 4px; font-size: 15px; line-height: 1; color: rgba(255,255,255,.8); text-shadow: 0 0 3px #000, 0 0 2px #000; cursor: pointer; opacity: 0; transition: opacity .12s; }
+  #qin-ss .card:hover .th .fav, #qin-ss .th .fav.on { opacity: 1; } #qin-ss .th .fav.on { color: #f0c75a; } #qin-ss .th .fav:hover { transform: scale(1.15); }
+  #qin-ss .chip.fv i { color: #f0c75a; margin-right: 3px; font-style: normal; } #qin-ss .chip.fv.on i { color: #1a1612; }
   #qin-ss .th .who { position: absolute; bottom: 4px; right: 4px; display: flex; gap: 2px; }
   #qin-ss .th .who i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid #111; display: block; }
   #qin-ss .nm { padding: 4px 7px 5px; } #qin-ss .nm b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff4d6; }
@@ -160,6 +163,15 @@ function worldMap() {
   const g = sceneGroups().find(g => /world/i.test(g.name)); return g?.scenes[0] ?? null;
 }
 
+/* ------------------------------------------------------------------ favorites (David, 2026-12-07; approved from a mockup)
+   A star on each card; a Favorites chip lists them across folders. Saved on the GM's own user, so they follow him anywhere. */
+const favIds = () => { const f = game.user?.getFlag?.(SYSTEM_ID, "sceneFavorites"); return Array.isArray(f) ? f : []; };
+async function toggleFav(id) {
+  const f = favIds(), next = f.includes(id) ? f.filter(x => x !== id) : [...f, id];
+  await game.user.setFlag(SYSTEM_ID, "sceneFavorites", next.filter(x => game.scenes.has(x)));
+}
+export { favIds as sceneFavorites };
+
 /* ------------------------------------------------------------------ the window */
 const cards = new Map();   // scene id → { node, thumb, info, name }
 const Switcher = {
@@ -182,13 +194,16 @@ const Switcher = {
   render() {
     const el = this.el, groups = sceneGroups(), q = this.q.trim().toLowerCase(), battle = (() => { try { return game.settings.get(SYSTEM_ID, "battle"); } catch { return null; } })();
     const players = game.users.filter(u => u.active && !u.isGM);
+    const favs = new Set(favIds().filter(id => game.scenes.has(id)));
+    if (this.grp === "_fav") groups.unshift({ id: "_fav", name: "Favorites", fav: true, scenes: groups.flatMap(g => g.scenes).filter(sc => favs.has(sc.id)) });
     const card = (s) => {
       const who = players.filter(u => u.viewedScene === s.id);
       const units = s.tokens.filter(t => t.actor?.type === "unit").length;
       const fight = battle?.active && battle.sceneId === s.id;
       const sub = fight ? "Battle running" : units ? `${units} unit${units === 1 ? "" : "s"} placed` : who.length ? `${who.length} player${who.length === 1 ? "" : "s"} here` : s.active ? "Active scene" : "";
       // the card's thumbnail is a cached node (built once per scene) so a redraw never reloads or re-decodes images
-      const info = `${s.active ? `<span class="tag g">Active</span>` : fight ? `<span class="tag r">Battle</span>` : ""}<span class="who">${who.map(u => `<i style="background:${esc(u.color?.css ?? u.color ?? "#888")}" title="${esc(u.name)}"></i>`).join("")}</span>`;
+      const fv = favs.has(s.id);
+      const info = `${s.active ? `<span class="tag g">Active</span>` : fight ? `<span class="tag r">Battle</span>` : ""}<span class="fav ${fv ? "on" : ""}" data-fav="${s.id}" title="${fv ? "Remove from favorites" : "Add to favorites"}">${fv ? "★" : "☆"}</span><span class="who">${who.map(u => `<i style="background:${esc(u.color?.css ?? u.color ?? "#888")}" title="${esc(u.name)}"></i>`).join("")}</span>`;
       const name = `<b>${esc(s.navName || s.name)}</b><small>${esc(sub) || "&nbsp;"}</small>`;
       let c = cards.get(s.id);
       if (!c || c.thumb !== s.thumb) {
@@ -205,15 +220,16 @@ const Switcher = {
     };
     let body = "";
     const folded = new Set(setting("sceneFolded") ?? []);
-    const shown = groups.filter(g => !this.grp || this.grp === g.name), allShut = shown.every(g => folded.has(g.id));
+    const pick = (g) => this.grp === "_fav" ? !!g.fav : !g.fav && (!this.grp || this.grp === g.name);
+    const shown = groups.filter(pick), allShut = shown.every(g => folded.has(g.id));
     for (const g of groups) {
-      if (this.grp && this.grp !== g.name) continue;
+      if (!pick(g)) continue;
       const list = g.scenes.filter(s => !q || s.name.toLowerCase().includes(q) || (s.navName ?? "").toLowerCase().includes(q));
       // folded groups stay folded unless a search is on (then every match shows)
-      const shut = !q && folded.has(g.id);
+      const shut = !q && !g.fav && folded.has(g.id);
       if (list.length) body += `<div class="grp ${shut ? "shut" : ""}" data-fold="${esc(g.id)}"><i class="fa-solid fa-chevron-down"></i>${esc(g.name)}<span class="n">${list.length}${list.some(x => x.active) ? " · active" : ""}</span></div>${shut ? "" : `<div class="grid">${list.map(card).join("")}</div>`}`;
     }
-    if (!body) body = `<div class="none">${game.scenes.size ? "No scene matches." : "No scenes yet: make one in the Scenes tab."}</div>`;
+    if (!body) body = `<div class="none">${this.grp === "_fav" ? (favs.size ? "No favorite matches." : "No favorites yet: click the star on a scene to add it.") : game.scenes.size ? "No scene matches." : "No scenes yet: make one in the Scenes tab."}</div>`;
     const s = game.scenes.get(this.sel);
     const foot = s ? (() => {
       const who = players.filter(u => u.viewedScene === s.id).map(u => u.name);
@@ -225,7 +241,7 @@ const Switcher = {
     })() : `<div class="foot"><div class="t"><small>Pick a scene.</small></div></div>`;
     const focused = document.activeElement === el.querySelector(".tools input"), caret = el.querySelector(".tools input")?.selectionStart, top = el.querySelector(".body")?.scrollTop ?? 0;
     el.innerHTML = `<div class="hd"><i class="fa-solid fa-map"></i> Scenes<span class="x"><i class="fa-solid fa-xmark"></i></span></div>
-      <div class="tools"><input placeholder="Search scenes…" value="${esc(this.q)}"><span class="chip ${this.grp ? "" : "on"}" data-g="">All</span>${groups.map(g => `<span class="chip ${this.grp === g.name ? "on" : ""}" data-g="${esc(g.name)}">${esc(g.name)}</span>`).join("")}<span class="foldall" title="Fold or open every group">${allShut ? "Open all" : "Fold all"}</span></div>
+      <div class="tools"><input placeholder="Search scenes…" value="${esc(this.q)}"><span class="chip ${this.grp ? "" : "on"}" data-g="">All</span><span class="chip fv ${this.grp === "_fav" ? "on" : ""}" data-g="_fav" title="Your favorite scenes"><i>★</i>Favorites ${favs.size}</span>${groups.filter(g => !g.fav).map(g => `<span class="chip ${this.grp === g.name ? "on" : ""}" data-g="${esc(g.name)}">${esc(g.name)}</span>`).join("")}<span class="foldall" title="Fold or open every group">${allShut ? "Open all" : "Fold all"}</span></div>
       <div class="body">${body}</div>${foot}`;
     for (const slot of el.querySelectorAll("[data-slot]")) slot.replaceWith(cards.get(slot.dataset.slot).node);
     el.querySelector(".body").scrollTop = top;
@@ -238,6 +254,10 @@ const Switcher = {
     const saveFold = async (set) => { await game.settings.set(SYSTEM_ID, "sceneFolded", [...set]); this.render(); };
     for (const h of el.querySelectorAll(".grp[data-fold]")) h.onclick = () => { const id = h.dataset.fold; folded.has(id) ? folded.delete(id) : folded.add(id); saveFold(folded); };
     el.querySelector(".foldall").onclick = () => { for (const g of shown) allShut ? folded.delete(g.id) : folded.add(g.id); saveFold(folded); };
+    for (const f of el.querySelectorAll(".fav[data-fav]")) {
+      f.onclick = (e) => { e.stopPropagation(); toggleFav(f.dataset.fav); };
+      f.ondblclick = (e) => e.stopPropagation();
+    }
     for (const c of el.querySelectorAll(".card")) {
       c.onclick = () => { this.sel = c.dataset.id; this.picking = false; this.render(); };
       c.ondblclick = () => { const sc = game.scenes.get(c.dataset.id); if (sc) sendTo(sc); };
