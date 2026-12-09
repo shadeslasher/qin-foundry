@@ -75,6 +75,7 @@ registerSkillEffects();
 registerCombatPanel();
 import { registerPlacedTag } from "./module/placed-tag.mjs";
 import { registerCompendiumFolder } from "./module/compendium-folder.mjs";
+import { registerTokenNames, playerNamesOn, togglePlayerNames } from "./module/token-names.mjs";
 import { toggleOfficerGenerator, officerGeneratorOpen } from "./module/officer-generator.mjs";
 import { registerGameYear } from "./module/game-year.mjs";
 import { DuelScenesConfig, makeDuelArena } from "./module/battle/duel-scene.mjs";
@@ -90,6 +91,7 @@ import * as Recovery from "./module/recovery.mjs";       // unit recovery betwee
 registerCompendiumSync();
 registerPlacedTag();
 registerCompendiumFolder();
+registerTokenNames();
 Hooks.once("init", () => {
   console.log("Qin | Initializing Qin: The Warring States");
   CONFIG.QIN = CFG;
@@ -390,6 +392,7 @@ function addDockEntries() {
   d.add({ id: "uniteditor", section: "gm", gm: true, order: 20, label: "Unit editor", icon: UNIT_EDITOR_TOOL.icon, onClick: () => UnitEditorApp.open(), active: () => UnitEditorApp.isOpen });
   d.add({ id: "cutscene", section: "gm", gm: true, order: 30, label: "Cutscenes", icon: "fa-solid fa-clapperboard", key: "qin.cutsceneMaker", onClick: () => toggleCutsceneMaker(), active: () => cutsceneMakerOpen() });
   d.add({ id: "skillcheck", section: "gm", gm: true, order: 35, label: "Skill check", icon: "fa-solid fa-dice", onClick: () => toggleSkillCheck(), active: () => skillCheckOpen() });
+  d.add({ id: "tokennames", section: "gm", gm: true, order: 12, label: "Token names for players", icon: "fa-solid fa-id-badge", onClick: () => togglePlayerNames(), switch: () => playerNamesOn() });
   d.add({ id: "officergen", section: "gm", gm: true, order: 15, label: "Generic officer", icon: "fa-solid fa-user-plus", onClick: () => toggleOfficerGenerator(), active: () => officerGeneratorOpen() });
   d.add({ id: "scenes", section: "gm", gm: true, order: 40, label: "Scenes", icon: "fa-solid fa-map", key: "qin.sceneSwitcher", onClick: () => toggleSceneSwitcher(), active: () => sceneSwitcherOpen() });
 }

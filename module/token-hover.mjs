@@ -1,4 +1,5 @@
 import { unitTooltipHTML } from "./unit-info.mjs";
+import { canSeeName } from "./token-names.mjs";
 // Small stat box under a character's token while it's hovered, for observers and owners.
 let box = null;
 let current = null;
@@ -29,7 +30,7 @@ function draw() {
   box.classList.toggle("qin-tt-box", level === "unit");
   if (level === "unit") { box.innerHTML = unitTooltipHTML(current); return place(); }
   const title = actor.type === "character" ? s.details?.title : "";
-  let html = `<div class="qin-th-name">${esc(current.document.name)}</div>`;
+  let html = canSeeName(current) ? `<div class="qin-th-name">${esc(current.document.name)}</div>` : "";
   if (title) html += `<div class="qin-th-title">${esc(title)}</div>`;
   if (level === "stats") {
     const row = (k, v) => `<div class="qin-th-row"><span>${k}</span><b>${v}</b></div>`;
