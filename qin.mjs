@@ -75,6 +75,7 @@ registerSkillEffects();
 registerCombatPanel();
 import { registerPlacedTag } from "./module/placed-tag.mjs";
 import { registerCompendiumFolder } from "./module/compendium-folder.mjs";
+import { toggleOfficerGenerator, officerGeneratorOpen } from "./module/officer-generator.mjs";
 import { registerGameYear } from "./module/game-year.mjs";
 import { DuelScenesConfig, makeDuelArena } from "./module/battle/duel-scene.mjs";
 import { previewDuelZoom } from "./module/battle/duel-zoom.mjs";
@@ -389,6 +390,7 @@ function addDockEntries() {
   d.add({ id: "uniteditor", section: "gm", gm: true, order: 20, label: "Unit editor", icon: UNIT_EDITOR_TOOL.icon, onClick: () => UnitEditorApp.open(), active: () => UnitEditorApp.isOpen });
   d.add({ id: "cutscene", section: "gm", gm: true, order: 30, label: "Cutscenes", icon: "fa-solid fa-clapperboard", key: "qin.cutsceneMaker", onClick: () => toggleCutsceneMaker(), active: () => cutsceneMakerOpen() });
   d.add({ id: "skillcheck", section: "gm", gm: true, order: 35, label: "Skill check", icon: "fa-solid fa-dice", onClick: () => toggleSkillCheck(), active: () => skillCheckOpen() });
+  d.add({ id: "officergen", section: "gm", gm: true, order: 15, label: "Generic officer", icon: "fa-solid fa-user-plus", onClick: () => toggleOfficerGenerator(), active: () => officerGeneratorOpen() });
   d.add({ id: "scenes", section: "gm", gm: true, order: 40, label: "Scenes", icon: "fa-solid fa-map", key: "qin.sceneSwitcher", onClick: () => toggleSceneSwitcher(), active: () => sceneSwitcherOpen() });
 }
 Hooks.once("ready", addDockEntries);
