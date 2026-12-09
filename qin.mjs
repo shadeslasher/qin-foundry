@@ -74,6 +74,7 @@ registerCombatState();
 registerSkillEffects();
 registerCombatPanel();
 import { registerPlacedTag } from "./module/placed-tag.mjs";
+import { registerCompendiumFolder } from "./module/compendium-folder.mjs";
 import { registerGameYear } from "./module/game-year.mjs";
 import { DuelScenesConfig, makeDuelArena } from "./module/battle/duel-scene.mjs";
 import { previewDuelZoom } from "./module/battle/duel-zoom.mjs";
@@ -87,6 +88,7 @@ import * as TestBench from "./module/dev/test-bench.mjs"; // GM: animation test 
 import * as Recovery from "./module/recovery.mjs";       // unit recovery between battles (called by the map module)
 registerCompendiumSync();
 registerPlacedTag();
+registerCompendiumFolder();
 Hooks.once("init", () => {
   console.log("Qin | Initializing Qin: The Warring States");
   CONFIG.QIN = CFG;

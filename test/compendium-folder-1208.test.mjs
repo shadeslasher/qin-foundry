@@ -1,0 +1,11 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pickFolder, fromCompendium } from "../module/compendium-folder.mjs";
+const src = { _stats: { compendiumSource: "Compendium.qin.units.Actor.abc" } };
+const ids = new Set(["real"]);
+test("compendium copy goes to the folder", () => assert.equal(pickFolder(src, ids, "T"), "T"));
+test("pack folder id that isn't a world folder is replaced", () => assert.equal(pickFolder({ ...src, folder: "packF" }, ids, "T"), "T"));
+test("dropped into a real folder stays", () => assert.equal(pickFolder({ ...src, folder: "real" }, ids, "T"), null));
+test("new actor not from a compendium is left alone", () => assert.equal(pickFolder({}, ids, "T"), null));
+test("old sourceId flag counts", () => assert.ok(fromCompendium({ flags: { core: { sourceId: "Compendium.x.y" } } })));
+test("no folder yet means no change", () => assert.equal(pickFolder(src, ids, undefined), null));
