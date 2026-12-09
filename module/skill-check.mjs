@@ -179,14 +179,16 @@ const Overlay = {
     if (!this.el.isConnected) document.body.appendChild(this.el);
     const res = { ...(this.local[c.id] ?? {}), ...(c.results ?? {}) }, me = game.user.id;
     const mine = !game.user.isGM && (c.who ?? []).some(w => w.key === me), rolled = res[me];
+    const secret = c.hide && !game.user.isGM;   // hidden difficulty: players see the totals, not who passed (David, 2026-12-08)
     const chips = (c.who ?? []).filter(w => w.key !== me || game.user.isGM).map(w => {
       const r = res[w.key]; if (!r) return `<span class="w">${esc(w.name)} …</span>`;
+      if (secret) return `<span>${esc(r.name)} ${r.total}</span>`;
       const ok = !r.critFail && r.total >= c.st;
       return `<span class="${ok ? "ok" : "no"}">${esc(r.name)} ${ok ? "✓" : "✕"} ${r.total}</span>`;
     }).join("");
     this.el.innerHTML = `<div class="k">Skill check${game.user.isGM ? `<a class="x" title="Take the check off the screen"><i class="fa-solid fa-xmark"></i></a>` : ""}</div>
       <div class="t">${esc(checkTitle(c))}</div><div class="d">${c.label ? `${esc(c.label)} · ` : ""}${esc(diffText(c, game.user.isGM))}</div>
-      ${mine ? (rolled ? (() => { const ok = !rolled.critFail && rolled.total >= c.st;
+      ${mine ? (rolled ? (() => { if (secret) return `<div class="mine">You rolled ${rolled.total}</div>`; const ok = !rolled.critFail && rolled.total >= c.st;
         return `<div class="mine ${ok ? "ok" : "no"}">You rolled ${rolled.total} ${ok ? "✓ success" : `✕ ${rolled.critFail ? "critical failure" : "failed"}`}</div>`; })() : `${chiPicker(c.id, game.user.character)}<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
       <div class="who">${chips}</div>`;
     wireChi(this.el);
