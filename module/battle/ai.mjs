@@ -196,7 +196,8 @@ function outcomeScore(a, b, side, S, M) {
     if (S && !mine && S.hunt.has(u0.id)) w *= A.hunt;   // the opponent needs this one alive (or out): go for it
     if (S && !mine && S.siege && S.siege.defender && u0.carry) w *= 1.4; // ladders and engines at the walls: stop them
     const sign = mine ? -1 : gain;
-    const dm = Math.max(0, u0.men - u1.men) / mx(u0);
+    // men regained count too (heals), as morale gains already do (David, 2026-12-09: the AI never used heal actives)
+    const dm = Math.max(-1, (u0.men - u1.men) / mx(u0));
     const dmo = Math.max(-20, Math.min(60, u0.morale - u1.morale)) / 100;
     // a unit put out of the fight stops hurting the side: finishing one counts extra (more for the bold and the glory-seeking)
     const lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
