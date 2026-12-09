@@ -58,6 +58,29 @@ export function resistBoxesHTML(offered, prefix = "rb_", attrs = () => "") {
   return offered.map((b, i) => `<label class="qin-inline"><input type="checkbox" name="${prefix}${i}"${attrs(b, i)}${b.ticked ? " checked" : ""}> <span class="qin-src qin-src-unique qin-src-situational">Unique</span> ${esc(resistRowText(b))}</label>`).join("");
 }
 
+/** A Chi (inner strength) choice for a character's roll, as HTML: +1 per 2 Chi, up to Earth (David, 2026-12-08). */
+export function chiSelectHTML(actor, name = "inner") {
+  const earth = Number(actor?.system?.aspects?.earth ?? 0);
+  if (!actor?.isCharacter || earth < 1) return "";
+  const chi = actor.system?.chi?.value ?? 0;
+  const opts = Array.from({ length: earth + 1 }, (_, n) => `<option value="${n}">${n ? `+${n} (${n * 2} Chi${n * 2 > chi ? ", goes negative" : ""})` : "No Chi"}</option>`).join("");
+  return `<label class="qin-inline" data-tooltip="Inner strength: +1 to the roll for every 2 Chi, up to Earth (${earth}). ${esc(actor.name)} has ${chi} Chi."><i class="fa-solid fa-yin-yang"></i> Chi <select name="${name}">${opts}</select></label>`;
+}
+
+/**
+ * Before a player's resist roll: Chi to spend and the tick boxes for offered resistTest bonuses.
+ * { ticked: { [key]: bool } | null, inner } — null when closed (no roll). No dialog when there's nothing to choose.
+ */
+export async function askResist(actor, offer, title) {
+  const chi = chiSelectHTML(actor);
+  if (!offer.offered.length && !chi) return { ticked: null, inner: 0 };
+  const auto = offer.auto.length ? `<div class="qin-dlg-bonuses"><span class="qin-muted">Applied automatically</span>${offer.auto.map(b => `<div><span class="qin-src qin-src-unique">Unique</span> ${esc(resistRowText(b))}</div>`).join("")}</div>` : "";
+  const boxes = offer.offered.length ? `<div class="qin-dlg-bonuses"><span class="qin-muted">Tick the ones that apply to this roll</span>${resistBoxesHTML(offer.offered)}</div>` : "";
+  const fd = await formDialog({ title, okLabel: "Roll", content: `<div class="qin-dialog">${chi ? `<div class="qin-dlg-bonuses">${chi}</div>` : ""}${auto}${boxes}</div>` });
+  if (!fd) return null;
+  return { ticked: offer.offered.length ? Object.fromEntries(offer.offered.map((b, i) => [b.key, !!fd[`rb_${i}`]])) : null, inner: Math.max(0, Number(fd.inner) || 0) };
+}
+
 /** A tick-box dialog for a resist roll's offered bonuses; { [key]: bool }, or null (no dialog, or closed: the defaults). */
 export async function askResistTicks(actor, offer, title) {
   if (!offer.offered.length) return null;
@@ -73,8 +96,10 @@ export async function askResistTicks(actor, offer, title) {
  * situational skill bonuses. resist = { tags, ticked, vs }: this is a resist roll, so resistTest bonuses count
  * (tags = the effect's tags; ticked = the tick boxes' answer or null for the defaults; vs = the effect's user uuid).
  */
-export async function rollTestSide(actor, sideDef, { ask = false, title = "", resist = null } = {}) {
+export async function rollTestSide(actor, sideDef, { ask = false, title = "", resist = null, inner = 0 } = {}) {
   const sys = actor.system;
+  inner = actor.isCharacter ? Math.max(0, Math.min(Number(inner) || 0, Number(sys.aspects?.earth) || 0)) : 0;
+  if (inner) await actor.spendChi?.(inner * 2, "inner strength");
   const sk = sideDef.skill ? actor.getSkill(sideDef.skill) : null;
   const uniq = await skillTestSide(actor, sideDef.skill, { ask, title });
   if (resist) {
@@ -87,6 +112,7 @@ export async function rollTestSide(actor, sideDef, { ask = false, title = "", re
     ...testSideParts(sideDef, { aspects: sys.aspects, resistance: sys.resistance, skill: sk ? { label: `${sk.label} (${SKILL_LEVELS[sk.value] ?? sk.value})`, value: sk.value } : null }),
     part("dice", `Yin / Yang ${dice.yin} / ${dice.yang}${dice.double && !dice.critFail ? ", double" : ""}`, dice.value),
     ...uniq.parts,
+    ...(inner ? [part("modifier", `Inner strength (−${inner * 2} Chi)`, inner)] : []),
     ...(actor._penaltyParts?.(false) ?? []),
   ];
   await actor._afterDice?.(dice);
@@ -174,8 +200,8 @@ const cardTags = (flags) => effectTags(normalizeEffect(flags.effect));
  * A resist roll by one target against the card's total: { total, parts, outcome, dice, roll, situational }.
  * ticked: the resistTest tick boxes ({ key: bool }), or null for the defaults.
  */
-async function resistRoll(flags, target, ticked = null) {
-  const r = await rollTestSide(target, flags.effect.test.resist, { resist: { tags: cardTags(flags), ticked, vs: flags.user ?? null } });
+async function resistRoll(flags, target, ticked = null, inner = 0) {
+  const r = await rollTestSide(target, flags.effect.test.resist, { inner, resist: { tags: cardTags(flags), ticked, vs: flags.user ?? null } });
   const outcome = resistOutcome({ userTotal: Number(flags.total) || 0, resistTotal: r.total, userCritFail: flags.critFail, resistCritFail: r.dice.critFail });
   return { ...r, outcome };
 }
@@ -205,8 +231,9 @@ export async function onEffectClick(action, message, flags) {
   // One resist per card: a character who already failed this card's Test can't roll again to shake it off
   if (getState(me).effects.some(e => e.messageId && e.messageId === message.id)) return ui.notifications.info(`${me.name} has already rolled against this.`);
   // resistTest bonuses that don't apply by themselves: a tick-box dialog first
-  const ticked = await askResistTicks(me, resistOffer(me, cardTags(flags), flags.user ?? null), `${me.name} resists ${flags.itemName}`);
-  const r = await resistRoll(flags, me, ticked);
+  const ask = await askResist(me, resistOffer(me, cardTags(flags), flags.user ?? null), `${me.name} resists ${flags.itemName}`);
+  if (!ask) return;
+  const r = await resistRoll(flags, me, ask.ticked, ask.inner);
   const entry = await landEffect(message, me, r.outcome, { via: "resist" });
   return Chat().create({
     speaker: Chat().getSpeaker({ actor: me }), rolls: [r.roll],
@@ -257,10 +284,10 @@ export class EffectTargetPicker extends (api?.ApplicationV2 ?? class {}) {
     // Resist: each actor's resistTest bonuses (schema v2.2): the automatic ones listed, the rest as tick boxes
     const resistRows = (t) => {
       if (!tags) return "";
-      const o = resistOffer(t.actor, tags, this.flags.user ?? null);
-      if (!o.auto.length && !o.offered.length) return "";
+      const o = resistOffer(t.actor, tags, this.flags.user ?? null), chi = chiSelectHTML(t.actor, `chi_${t.id}`);
+      if (!o.auto.length && !o.offered.length && !chi) return "";
       const auto = o.auto.map(b => `<div class="qin-muted"><span class="qin-src qin-src-unique">Unique</span> ${esc(`${b.label}: ${b.text}`)} · applied</div>`).join("");
-      return `<div class="qin-picker-bonuses">${auto}${resistBoxesHTML(o.offered, `rb_${t.id}_`, (b) => ` data-rb-token="${t.id}" data-rb-key="${esc(b.key)}"`)}</div>`;
+      return `<div class="qin-picker-bonuses">${chi}${auto}${resistBoxesHTML(o.offered, `rb_${t.id}_`, (b) => ` data-rb-token="${t.id}" data-rb-key="${esc(b.key)}"`)}</div>`;
     };
     const rows = toks.map(t => `<label class="qin-picker-row"><input type="checkbox" name="t" value="${t.id}"><span class="qin-cp-grow">${esc(t.name)}</span><span class="qin-muted">${side(t.disposition)}</span></label>${resistRows(t)}`).join("");
     return `<div class="qin-picker"><p class="qin-muted">${esc(this.flags.userName)} · ${esc(EFFECT_TARGETS[eff.target])} · ${esc(durationText(eff.duration))}${this.mode === "resist" ? ` · Test total ${this.flags.total}` : ""}</p>
@@ -298,7 +325,8 @@ export class EffectTargetPicker extends (api?.ApplicationV2 ?? class {}) {
         continue;
       }
       if (this.mode === "resist") {
-        const r = await resistRoll(this.flags, t.actor, rb[id] ?? null);
+        const inner = Number(this.element.querySelector?.(`select[name="chi_${id}"]`)?.value) || 0;
+        const r = await resistRoll(this.flags, t.actor, rb[id] ?? null, inner);
         const entry = await landEffect(this.message, t.actor, r.outcome, { via: "resist" });
         rolls.push(r.roll);
         results.push({ name: t.name, total: r.total, outcome: r.outcome, parts: r.parts, situational: r.situational, line: landedLine(t.actor, entry) });
