@@ -2,7 +2,8 @@
 // a Skill (or none: a pure Aspect Test), a difficulty from the rulebook's ladder (or a custom one), what it's for and
 // which players roll, and presses Ask. Each chosen player gets a chat card with a Roll button for his character
 // (Aspect + Skill, Yin/Yang); the GM gets one card that fills in as the rolls come in. "Hide the difficulty" keeps the
-// number off the players' cards and rolls. While a cutscene plays the check also shows over it for everyone.
+// number off the players' cards and rolls. The check also shows in the middle of the screen for everyone (over the
+// cutscene while one plays) until everyone has rolled.
 // The cutscene bar has a Skill check button (recorded like any action), and the Cutscene Maker a "Skill check" step.
 import { SYSTEM_ID, ASPECTS, SKILLS } from "./config.mjs";
 import { Chat } from "./dice.mjs";
@@ -110,7 +111,7 @@ async function record(id, key, r) {
   const m = c.msg ? game.messages.get(c.msg) : null;
   if (m) await m.update({ content: gmCardHTML(c) });
   // everyone has rolled: the check leaves the cutscene a little later
-  if ((c.who ?? []).every(w => c.results[w.key]) && c.cutscene && !c.closed) setTimeout(() => closeCheck(id), 9000);
+  if ((c.who ?? []).every(w => c.results[w.key]) && !c.closed) setTimeout(() => closeCheck(id), 9000);
 }
 export async function closeCheck(id) {
   if (!isActiveGM()) return;
@@ -168,7 +169,10 @@ const Overlay = {
   mark(id, key, r) { (this.local[id] ??= {})[key] = r; this.render(); },
   render() {
     const c = current(), cs = (() => { try { return !!game.settings.get(SYSTEM_ID, "cutscene")?.active; } catch { return false; } })();
-    const show = c && c.cutscene && !c.closed && cs;
+    // shown in the middle of the screen for a cutscene check while the cutscene plays, and for any other check
+    // the players were asked (David, 2026-12-08) until everyone has rolled or the GM takes it down
+    const fresh = c && Date.now() - (c.time ?? 0) < 3 * 3600e3;
+    const show = c && !c.closed && (c.cutscene ? cs : fresh && (c.who ?? []).length > 0);
     if (!show) { if (this.el) { this.el.classList.remove("on"); const e = this.el; setTimeout(() => { if (!e.classList.contains("on")) e.style.display = "none"; }, 400); } return; }
     css();
     this.el ??= Object.assign(document.createElement("div"), { id: "qin-sc-over" });
@@ -180,7 +184,7 @@ const Overlay = {
       const ok = !r.critFail && r.total >= c.st;
       return `<span class="${ok ? "ok" : "no"}">${esc(r.name)} ${ok ? "✓" : "✕"} ${r.total}</span>`;
     }).join("");
-    this.el.innerHTML = `<div class="k">Skill check${game.user.isGM ? `<a class="x" title="Take the check off the cutscene"><i class="fa-solid fa-xmark"></i></a>` : ""}</div>
+    this.el.innerHTML = `<div class="k">Skill check${game.user.isGM ? `<a class="x" title="Take the check off the screen"><i class="fa-solid fa-xmark"></i></a>` : ""}</div>
       <div class="t">${esc(checkTitle(c))}</div><div class="d">${c.label ? `${esc(c.label)} · ` : ""}${esc(diffText(c, game.user.isGM))}</div>
       ${mine ? (rolled ? (() => { const ok = !rolled.critFail && rolled.total >= c.st;
         return `<div class="mine ${ok ? "ok" : "no"}">You rolled ${rolled.total} ${ok ? "✓ success" : `✕ ${rolled.critFail ? "critical failure" : "failed"}`}</div>`; })() : `${chiPicker(c.id, game.user.character)}<button type="button" class="go"><i class="fa-solid fa-dice"></i> ${esc(rollLabel(c, game.user.character))}</button>`) : ""}
