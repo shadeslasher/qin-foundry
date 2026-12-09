@@ -1,6 +1,8 @@
 import { sourceUuid, syncFromCompendium } from "../compendium-sync.mjs";
 import { SignaturePicker } from "../signature-picker.mjs";
 import { ASPECTS, SKILLS, DOMAINS, SKILL_LEVELS, BOL_LEVELS, MAGIC_WAYS, OFFICER_ABILITY_KINDS, OFFICER_EFFECTS, UNIT_CATEGORIES, SIDES, SIGNATURE_SLOTS, extraActivesForTier, isActiveSlot, rechargeStatus, rechargeLabel, systemPath } from "../config.mjs";
+/** Skill level names with their number, for the sheets' dropdowns (David, 2026-12-08): "Beginner: 0". */
+const LEVELS_NUM = Object.fromEntries(Object.entries(SKILL_LEVELS).map(([k, v]) => [k, `${v}: ${k}`]));
 import { factionOf, openFactionPicker } from "../factions.mjs";
 import { actionsPerRound } from "../rules/qin-rules.mjs";
 import { traitAtLevel, parseTraitText, pendingTraitChoices, replacedTraits } from "../battle/traits.mjs";
@@ -328,7 +330,7 @@ class QinActorSheetBase extends tabMixin(api.HandlebarsApplicationMixin(ActorShe
         return {
           key, label: s.label, value: v.value, spec: v.spec, complex: s.complex, needsSpec: s.spec, martial: s.martial, homebrew: s.homebrew,
           known: v.value > 0 || !!v.known, listed: !!v.known,
-          levelLabel: SKILL_LEVELS[v.value], actions: s.martial ? actionsPerRound(v.value) : null,
+          levelLabel: LEVELS_NUM[v.value], actions: s.martial ? actionsPerRound(v.value) : null,
         };
       }),
       extra: (items.skill || []).filter(i => i.system.domain === domain),
@@ -336,7 +338,7 @@ class QinActorSheetBase extends tabMixin(api.HandlebarsApplicationMixin(ActorShe
     Object.assign(context, {
       actor, system, items, owner: actor.isOwner, editable: this.isEditable,
       aspects: Object.entries(ASPECTS).map(([key, a]) => ({ key, ...a, value: system.aspects?.[key] })),
-      skillsByDomain, skillLevels: SKILL_LEVELS, bolLabels: BOL_LEVELS,
+      skillsByDomain, skillLevels: LEVELS_NUM, bolLabels: BOL_LEVELS,
       weapons: (items.weapon || []).map(w => ({ item: w, skill: actor.getSkill(w.system.skill), ranged: w.system.isRanged })),
       magicWays: MAGIC_WAYS, officerKinds: OFFICER_ABILITY_KINDS, taoLevels: TAO_LEVELS,
       // extra in-person actives show when the tier allows them, or when one is already filled
@@ -586,7 +588,7 @@ export class HenchmanSheet extends QinActorSheetBase {
     context.hpPips = Array.from({ length: system.hp?.max ?? 0 }, (_, i) => i < (system.hp?.value ?? 0));
     context.weaponSkills = Object.entries(SKILLS).filter(([, s]) => s.martial).map(([k]) => row(k));
     context.otherSkills = ["dodging", "perception"].filter(k => SKILLS[k]).map(row);
-    context.extraSkills = (context.items.skill || []).map(i => ({ id: i.id, name: i.name, value: i.system.value, levelLabel: SKILL_LEVELS[i.system.value], domain: DOMAINS[i.system.domain] ?? i.system.domain }));
+    context.extraSkills = (context.items.skill || []).map(i => ({ id: i.id, name: i.name, value: i.system.value, levelLabel: LEVELS_NUM[i.system.value], domain: DOMAINS[i.system.domain] ?? i.system.domain }));
     return context;
   }
 }
@@ -940,7 +942,7 @@ export class QinItemSheet extends api.HandlebarsApplicationMixin(ItemSheetBase) 
       readOnlyDesc: !this.isEditable,
       skillChoices: Object.fromEntries(Object.entries(SKILLS).map(([k, s]) => [k, s.label])),
       martialChoices: { any: "Any weapon", ...Object.fromEntries(Object.entries(SKILLS).filter(([, s]) => s.martial).map(([k, s]) => [k, s.label])) },
-      domains: DOMAINS, magicWays: MAGIC_WAYS, officerKinds: OFFICER_ABILITY_KINDS, skillLevels: SKILL_LEVELS,
+      domains: DOMAINS, magicWays: MAGIC_WAYS, officerKinds: OFFICER_ABILITY_KINDS, skillLevels: LEVELS_NUM,
       officerEffects: Object.entries(OFFICER_EFFECTS).map(([k, e]) => ({ key: k, ...e, value: item.system.effects?.[k] })),
       signatureSlots: Object.fromEntries(Object.entries(SIGNATURE_SLOTS).map(([k, s]) => [k, s.label])),
       isActive: item.type === "signature" && isActiveSlot(item.system.slot),
