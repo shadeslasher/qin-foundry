@@ -341,6 +341,47 @@ export function skillWorthAt(s, u) {
     const val = (Number(m.value) || 0) * perOf(src, m); if (!val) continue;
     v += w * val * (m.if || m.vs ? 0.5 : 1);
   }
+  return v + tickWorthAt(s, u);
+}
+// Each-round heals and morale (David, 2026-12-11: the AI didn't count them, so hurt or shaken units never stood where
+// they land). Passive triggers that fire every round or turn, valued by what they would actually give u now: men up to its
+// full strength, morale up to 75; losses in full. Budget points: 1.5 a man healed, 0.6 a point of morale (conditional: half).
+const TICK_ON = new Set(['roundStart', 'roundEnd', 'turnStart', 'turnEnd', 'alliesTurnStart', 'allyTurnEnd']);
+export const TICK_W = { health: 1.5, morale: 0.6 };
+/** Range of unit X's each-round heal / morale triggers on allies (0 if none): the officer weighs the allies they reach. */
+export function tickRange(s, X) {
+  let r = 0;
+  for (const t of specsOf(s, X)?.passive?.triggers || []) {
+    if (!TICK_ON.has(t.on)) continue;
+    for (const st of t.do || []) {
+      if (!(st.health > 0 || st.morale > 0) || !st.who) continue;
+      if (st.who.target) r = Math.max(r, Number(t.range ?? 0) || 0);
+      else if (st.who.side === 'allies' && st.who.pick === undefined) r = Math.max(r, Number(st.who.range ?? 0) || 0);
+    }
+  }
+  return r;
+}
+function tickWorthAt(s, u) {
+  let v = 0;
+  for (const X of s.units) {
+    if (!X.officerId || !E.alive(X)) continue;
+    const trig = specsOf(s, X)?.passive?.triggers; if (!trig) continue;
+    if (X.id !== u.id && ally(X, u) && cutOff(u, X)) continue;
+    for (const t of trig) {
+      if (!TICK_ON.has(t.on)) continue;
+      for (const st of t.do || []) {
+        const h = typeof st.health === 'number' ? st.health : 0, mo = typeof st.morale === 'number' ? st.morale : 0;
+        if (!h && !mo) continue;
+        const reaches = st.who && st.who.target
+          ? (t.on === 'alliesTurnStart' || t.on === 'allyTurnEnd') && X.id !== u.id && ally(X, u) && E.manhattan(X, u) <= (t.range ?? 99)
+          : whoIncludes(s, st.who, X, u, { target: u });
+        if (!reaches) continue;
+        const full = u.maxMen || 100, half = t.if || st.if ? 0.5 : 1;
+        if (h) v += half * TICK_W.health * (h > 0 ? Math.min(h, Math.max(0, full - u.men)) : h);
+        if (mo) v += half * TICK_W.morale * (mo > 0 ? Math.min(mo, Math.max(0, 75 - (u.morale ?? 50))) : mo);
+      }
+    }
+  }
   return v;
 }
 /** Stacking passives (David, 2026-12-02: the AI should know them): the counters unit X's officer passive builds and what
@@ -373,14 +414,15 @@ export function readyActiveAreas(s, X) {
   const out = [];
   for (const st of act.do || []) {
     const w = st && st.who; if (!w || !w.side || w.pick !== undefined || w.target || w.from || w.all) continue;
-    let worth = 0;
+    let worth = 0, heal = 0;
     for (const m of (st.buff && st.buff.mods) || []) worth += (AURA_W[m.stat] || 0) * Math.abs(Number(m.value) || 0);
     if (typeof st.morale === 'number') worth += 0.1 * Math.abs(st.morale);
+    if (typeof st.health === 'number' && st.health > 0) heal = st.health; // valued per unit by the men it would regain (activeCover)
     if (st.status) worth += 1;
     // ground it needs (David, 2026-12-08): the target filter's, or the one every buff of the step is conditional on
     const mods = (st.buff && st.buff.mods) || [];
     const ground = w.filter?.onTerrain || (mods.length && mods.every(m => m.if?.onTerrain) ? [...new Set(mods.flatMap(m => m.if.onTerrain))] : null);
-    if (worth) out.push({ range: Number(w.range) || 0, side: w.side, worth: worth * 0.3, ...(ground ? { ground } : {}) });
+    if (worth || heal) out.push({ range: Number(w.range) || 0, side: w.side, worth: worth * 0.3, ...(heal ? { heal } : {}), ...(ground ? { ground } : {}) });
   }
   return out;
 }

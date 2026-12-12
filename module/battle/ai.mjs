@@ -804,7 +804,7 @@ function activeCover(s, u) {
     for (const a of SK.readyActiveAreas(s, X)) {
       if (E.manhattan(X, u) > a.range && X.id !== u.id) continue;
       const mine = E.alliance(X.side) === E.alliance(u.side);
-      if (a.side === 'allies' && mine) v += a.worth;
+      if (a.side === 'allies' && mine) v += a.worth + (a.heal ? 0.3 * SK.TICK_W.health * Math.min(a.heal, Math.max(0, mx(u) - u.men)) : 0); // heals: by the men it would regain (2026-12-11)
       else if (a.side === 'enemies' && !mine) v -= a.worth;
     }
   }
@@ -918,8 +918,8 @@ function traitPosition(s0, s1, u0, u1, P, S) {
   // officers' battlefield skills (David, 2026-11-24): where allied officers' passives, and their actives when ready, help it
   // and enemy officers' don't; an officer weighs the allies his own skills cover. Budget points, small next to the job.
   v += 0.01 * w * (SK.skillWorthAt(s1, u1) - SK.skillWorthAt(s0, u0) + activeCover(s1, u1) - activeCover(s0, u0));
-  if (u0.officerId && (SK.passiveAura(s0, u0) || SK.readyActiveAreas(s0, u0).length)) {
-    const R = Math.max(SK.passiveAura(s0, u0)?.range || 0, ...SK.readyActiveAreas(s0, u0).map(a => a.range)) + E.movementOf(s0, u0) + 1;
+  if (u0.officerId && (SK.passiveAura(s0, u0) || SK.readyActiveAreas(s0, u0).length || SK.tickRange(s0, u0))) {
+    const R = Math.max(SK.passiveAura(s0, u0)?.range || 0, SK.tickRange(s0, u0), ...SK.readyActiveAreas(s0, u0).map(a => a.range)) + E.movementOf(s0, u0) + 1;
     for (const a0 of E.liveUnits(s0)) {
       if (a0.id === u0.id || E.alliance(a0.side) !== E.alliance(u0.side) || E.manhattan(a0, u0) > R) continue;
       const a1 = E.unitById(s1, a0.id); if (!a1 || a1.status !== 'active') continue;
