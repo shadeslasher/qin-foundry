@@ -56,3 +56,21 @@ test('memory: a side remembers an enemy active it saw; level 3+ keeps clear of i
     u(1).x = 12; assert.strictEqual(AI._knownSkillThreat(s, u(1), { level: 5 }), 0, 'out of reach');
   }
 });
+
+test('held enemies: no reach for one that can\'t act next turn; only where it stands for one that can\'t move; gone once it has acted', () => {
+  const { s, ids, u } = setup([off('c', 'Stun', STUN)], [{ side: 'player', owner: 'p1', x: 5, y: 5, officerId: 'c' }, { side: 'enemy', x: 8, y: 5 }]);
+  const before = AI._foeArea(s, u(1));
+  assert.ok(before.move.size > 0 && before.attack.size > 0);
+  turnOf(s, ids[0]); must(R.act(s, HOST, { type: 'useSkill', unitId: ids[0], picks: { e: [ids[1]] } }));
+  assert.ok(AI.heldNext(s, u(1))?.quiet, 'stunned until its next turn ends');
+  const held = AI._foeArea(s, u(1));
+  assert.strictEqual(held.move.size + held.attack.size, 0, 'nothing to fear from it');
+  // can't move only: it can still strike next to where it stands
+  u(1).fx.buffs.forEach(b => { if (b.status) b.status = 'cantMove'; });
+  const still = AI._foeArea(s, u(1));
+  assert.strictEqual(still.move.size, 0);
+  assert.deepStrictEqual([...still.attack].sort(), ['7,5', '8,4', '8,6', '9,5'].sort());
+  // once its next turn has ended, it counts as free again
+  u(1).fx.acts = (u(1).fx.acts || 0) + 1;
+  assert.strictEqual(AI.heldNext(s, u(1)), null);
+});

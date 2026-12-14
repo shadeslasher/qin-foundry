@@ -350,7 +350,7 @@ function pinScore(s0, s1, u0, u1, side, P, S, M) {
   }
   const coverOf = (s, u) => { const out = new Set(); const ar = E.threatArea(s, u);
     for (const k of [u.x + ',' + u.y, ...ar.move]) { const [x, y] = k.split(',').map(Number); for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) out.add((x + dx) + ',' + (y + dy)); } return out; };
-  const escapes = (s, e, mine) => { const ar = E.threatArea(s, e); let n = 0;
+  const escapes = (s, e, mine) => { const ar = foeArea(s, e); let n = 0;
     for (const k of [e.x + ',' + e.y, ...ar.move]) if (!C.others.has(k) && !mine.has(k)) n++; return n; };
   if (!C.mine0) C.mine0 = coverOf(s0, u0);
   const mine1 = coverOf(s1, u1);
@@ -1233,7 +1233,8 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
   for (const e of foes) {
     if (E.manhattan(e, u1) !== 1 && E.manhattan(e, u0) !== 1) continue;
     const e1 = E.unitById(s1, e.id); if (!e1 || e1.status !== 'active' || cantBeRinged(s1, e1)) continue;
-    v += ringW * worth(s0, e) * (RING[closedSides(s1, e1, al)] - RING[closedSides(s0, e, al)]);
+    const held = heldNext(s0, e)?.still ? [1, 1.2, 1.35, 1.5, 1.65, 1.8][lvl] : 1; // it can't move away: closing it in pays more (2026-12-14)
+    v += ringW * held * worth(s0, e) * (RING[closedSides(s1, e1, al)] - RING[closedSides(s0, e, al)]);
   }
   if (!cantBeRinged(s1, u1)) {
     let shut = 0;
@@ -1247,7 +1248,7 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
   // morale: a shaken unit out of every enemy's reach recovers (officer regen, morale squares, rallying banners)
   if (M.shaken && M.recover && !(job && job.kind === 'keep' && job.anchor)) {
     const k1 = u1.x + ',' + u1.y;
-    const safe = !foes.some(e => { const ar = (M.areas && M.areas.get(e.id)) || E.threatArea(s0, e); return ar.attack.has(k1) || ar.move.has(k1); });
+    const safe = !foes.some(e => { const ar = (M.areas && M.areas.get(e.id)) || foeArea(s0, e); return ar.attack.has(k1) || ar.move.has(k1); });
     if (safe) {
       const off = u0.officerId ? E.officerOf(s0, u0) : null, mo = Number(u0.morale ?? 50);
       let gain = off ? Math.max(0, Math.min(75, mo + (off.fire || 0) + (off.command || 0)) - mo) : 0;
@@ -1380,7 +1381,7 @@ function plans0(s, unitId, opts = {}) {
   const u0 = E.unitById(base, unitId);
   const ac = base.turn.activation; if (!ac || ac.unitId !== unitId) return [];
   const rand = seeded(hashStr(unitId + ':' + base.turn.round + ':' + (opts.salt || '')));
-  const areas = new Map(E.liveUnits(base).filter(e => E.hostile(e, u0)).map(e => [e.id, E.threatArea(base, e)]));
+  const areas = new Map(E.liveUnits(base).filter(e => E.hostile(e, u0)).map(e => [e.id, foeArea(base, e)]));
   const S = opts.strategy || strategy(base, side), M = opts.mind || mind(base, u0, S, P);
   M.areas = areas;
   M.pinCache = null; // pinScore's cache belongs to this search
@@ -1577,7 +1578,7 @@ export function nextAction(s, unitId, opts = {}) {
   }
   if (ac.step === 'reposition' && ac.reposition) {
     if (P.naive || !ac.reposition.tiles?.length) return { type: 'reposition', unitId };
-    const areas = new Map(E.liveUnits(s).filter(e => E.hostile(e, u)).map(e => [e.id, E.threatArea(s, e)]));
+    const areas = new Map(E.liveUnits(s).filter(e => E.hostile(e, u)).map(e => [e.id, foeArea(s, e)]));
     const S = strategy(s, side);
     let best = null, bestV = threatOf(s, u, side, P, areas, S);
     for (const [x, y] of ac.reposition.tiles) {
@@ -1640,6 +1641,33 @@ function skillOption(s, unitId, opts, P) {
  * amount, and none for one that ended this round, so it never used "can't attack" or "strip defenses" (cal32).
  * Returns { v, counted } — counted: how many of them the old flat "lasting" count would also have counted.
  */
+/**
+ * Statuses that will still hold an enemy unit on its next turn (David, 2026-12-14: the AI feared stunned units and didn't
+ * make use of them). 'still' = it can't move, 'quiet' = it can't attack. A status ending this round counts only if the
+ * unit hasn't had its turn yet this round.
+ */
+export function heldNext(s, e) {
+  const round = (s.turn && s.turn.round) || 0, acts = (e.fx && e.fx.acts) || 0;
+  let still = false, quiet = false;
+  for (const b of (e.fx && e.fx.buffs) || []) {
+    if (!b.status) continue;
+    if (b.until.kind === 'round' && (b.until.round < round || (b.until.round === round && e.round && e.round.activated))) continue;
+    if ((b.until.kind === 'actEnd' || b.until.kind === 'actStart') && b.until.acts <= acts) continue;
+    if (b.status === 'cantMoveOrAttack' || b.status === 'skipTurn') { still = true; quiet = true; }
+    else if (b.status === 'cantMove') still = true;
+    else if (b.status === 'cantAttack') quiet = true;
+  }
+  return still || quiet ? { still, quiet } : null;
+}
+/** An enemy's reach as the AI should fear it: none for one that can't attack next turn, no move for one that can't move. */
+function foeArea(s, e) {
+  const h = heldNext(s, e);
+  if (!h) return E.threatArea(s, e);
+  if (h.quiet) return { move: new Set(), attack: new Set() };
+  const ar = E.threatArea(s, e), t = E.typeOf(s, e), lo = t.rangeMin || 1, hi = t.weapon === 'ranged' ? (t.rangeMax || 1) : 1;
+  const attack = new Set([...ar.attack, ...ar.move].filter(k => { const [x, y] = k.split(',').map(Number); const d = Math.abs(x - e.x) + Math.abs(y - e.y); return d >= lo && d <= hi; }));
+  return { move: new Set(), attack };
+}
 const CONTROL_W = { cantMoveOrAttack: 0.3, skipTurn: 0.3, cantAttack: 0.2, cantAttackSource: 0.12, cantAttackNearSource: 0.12, cantMove: 0.1,
   moveOrAttack: 0.1, halfMove: 0.06, maxMove1: 0.08, cantMoveAway: 0.06, cantApproachSource: 0.06, isolated: 0.05, noTactics: 0.03, stripDefenses: 0.1 };
 function controlValue(s, g, u, P) {
@@ -1786,7 +1814,7 @@ function skillAnswer(s, side) {
   const sq = SK.choiceSquares(s, ch); if (!sq.length) return pass;
   // scored like a move: where it ends up (job, ground, ring, formations) and the danger there (David, 2026-11-11)
   const P = profile(sideLevel(s, u.side));
-  const areas = new Map(E.liveUnits(s).filter(e => E.hostile(e, u)).map(e => [e.id, E.threatArea(s, e)]));
+  const areas = new Map(E.liveUnits(s).filter(e => E.hostile(e, u)).map(e => [e.id, foeArea(s, e)]));
   const M = mind(s, u, S, P); M.areas = areas;
   const at = (x, y) => { const f = fork(s); const fu = E.unitById(f, u.id); fu.x = x; fu.y = y; return positionScore(s, f, u, fu, u.side, P, S, M) + threatOf(f, fu, u.side, P, areas, S, M); };
   let best = null, bv = at(u.x, u.y);
@@ -1880,7 +1908,7 @@ function holdValue(s, u, P, S, foesToCome, now) {
   const strike = comers.map(e => worth(s, e) * traitHit(s, u, e, 1, false) / mx(e)).sort((a, b) => b - a)[0] || 0;
   v += 0.5 * strike * S.gain;
   // reacting to their moves instead of guessing them
-  const areas = new Map(foesToCome.map(e => [e.id, E.threatArea(s, e)]));
+  const areas = new Map(foesToCome.map(e => [e.id, foeArea(s, e)]));
   const danger = -threatOf(s, u, u.side, P, areas, S);
   v += [0, 0, 0, 0.35, 0.45, 0.55][P.level] * danger;
   // the ones in reach of him hit him before he acts (he'd face them either way, but on their terms)
@@ -1953,4 +1981,4 @@ export function aiStep(s, sides, opts = {}) {
 
 /** For the tests. */
 export { simThreat as _simThreat, traitHit as _traitHit, traitPosition as _traitPosition };
-export { controlValue as _controlValue, knownSkillThreat as _knownSkillThreat };
+export { controlValue as _controlValue, knownSkillThreat as _knownSkillThreat, foeArea as _foeArea };
