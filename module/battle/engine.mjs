@@ -3191,6 +3191,8 @@ const ACTIONS = {
     r.u.morale -= cost; r.u.round.skillUsed = true; fx(r.u).skillLast = (s.turn && s.turn.round) || 0; r.act.started = true;
     log(s, r.u.name + ' uses ' + o.skill.name + (cost ? ' (-' + cost + ' morale)' : free ? ' (free)' : '') + (auto ? '.' : ': ' + o.skill.text), { type: 'skill', unit: r.u.id, text: o.skill.text, active: true, skill: o.skill.name, picks: a.picks ?? null });
     SK.usedActive(r.u);
+    // the other sides remember an active they saw used (David, 2026-12-14): the stronger AI keeps clear of it after
+    for (const al of ['player', 'enemy', 'neutral']) if (al !== alliance(r.u.side) && visibleTo(s, r.u, al)) ((s.seenSkills ||= {})[al] ||= {})[r.u.id] = (s.turn && s.turn.round) || 0;
     if (auto) SK.useActive(s, r.u, a);
     settle(s);
   },

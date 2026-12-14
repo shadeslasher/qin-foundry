@@ -805,7 +805,42 @@ function activeCover(s, u) {
       if (E.manhattan(X, u) > a.range && X.id !== u.id) continue;
       const mine = E.alliance(X.side) === E.alliance(u.side);
       if (a.side === 'allies' && mine) v += a.worth + (a.heal ? 0.3 * SK.TICK_W.health * Math.min(a.heal, Math.max(0, mx(u) - u.men)) : 0); // heals: by the men it would regain (2026-12-11)
-      else if (a.side === 'enemies' && !mine) v -= a.worth;
+    }
+  }
+  return v;
+}
+/**
+ * Enemy actives this side has seen used (David, 2026-12-14): a unit keeps clear of where one that is ready again (or
+ * nearly) would reach it. Levels 0-2 don't track enemy skills; 3 remembers area skills it saw; 4 also skills that pick
+ * their targets (shared out over the units in reach); 5 also gives them a square more and weighs them more.
+ * Budget points of harm, like activeCover. Without a fight memory (sims, tests) nothing is known.
+ */
+function knownSkillThreat(s, u, P) {
+  const lv = P?.level ?? 3; if (lv < 3) return 0;
+  const seen = s.seenSkills && s.seenSkills[E.alliance(u.side)]; if (!seen) return 0;
+  let v = 0;
+  for (const id of Object.keys(seen)) {
+    const X = E.unitById(s, id); if (!X || !E.alive(X) || !E.hostile(X, u)) continue;
+    const o = E.officerOf(s, X), act = SK.specsOf(s, X)?.active; if (!o || !act) continue;
+    const chk = E.skillCheck(s, X, o);
+    if (!chk.ok && !/Recharging[^0-9]*1\b/.test(String(chk.reason || '')) && !/Officer skill already used this turn/.test(String(chk.reason || ''))) continue;
+    const picks = Object.fromEntries((act.pick || []).map(p => [p.id, p]));
+    for (const st of act.do || []) {
+      const w = st && st.who; if (!w) continue;
+      const pk = w.pick !== undefined ? picks[w.pick] : null;
+      if (pk && lv < 4) continue;
+      const side = pk ? pk.side : w.side; if (side !== 'enemies') continue;
+      const range = (Number(pk ? pk.range : w.range) || 0) + (lv >= 5 ? 1 : 0);
+      if (!Number.isFinite(range) || E.manhattan(X, u) > range) continue;
+      let harm = 0;
+      for (const m of (st.buff && st.buff.mods) || []) harm += Math.abs(Number(m.value) || 0) * 1.5;
+      if (typeof st.morale === 'number' && st.morale < 0) harm += 0.1 * -st.morale;
+      if (typeof st.casualties === 'number') harm += 0.5 * st.casualties;
+      if (st.status) harm += 10 * (CONTROL_W[st.status] ?? 0.05);
+      if (!harm) continue;
+      let share = 1;
+      if (pk) { const n = Number(pk.count) || 1, inReach = E.liveUnits(s).filter(o => E.alliance(o.side) === E.alliance(u.side) && E.manhattan(X, o) <= range).length; share = Math.min(1, n / Math.max(1, inReach)); }
+      v += 0.3 * harm * share * (lv >= 5 ? 1.3 : 1);
     }
   }
   return v;
@@ -918,6 +953,7 @@ function traitPosition(s0, s1, u0, u1, P, S) {
   // officers' battlefield skills (David, 2026-11-24): where allied officers' passives, and their actives when ready, help it
   // and enemy officers' don't; an officer weighs the allies his own skills cover. Budget points, small next to the job.
   v += 0.01 * w * (SK.skillWorthAt(s1, u1) - SK.skillWorthAt(s0, u0) + activeCover(s1, u1) - activeCover(s0, u0));
+  v -= 0.01 * w * (knownSkillThreat(s1, u1, P) - knownSkillThreat(s0, u0, P)); // enemy actives it has seen used (2026-12-14)
   if (u0.officerId && (SK.passiveAura(s0, u0) || SK.readyActiveAreas(s0, u0).length || SK.tickRange(s0, u0))) {
     const R = Math.max(SK.passiveAura(s0, u0)?.range || 0, SK.tickRange(s0, u0), ...SK.readyActiveAreas(s0, u0).map(a => a.range)) + E.movementOf(s0, u0) + 1;
     for (const a0 of E.liveUnits(s0)) {
@@ -1586,15 +1622,47 @@ function skillOption(s, unitId, opts, P) {
     if (!E.act(g, HOST, { type: 'useSkill', unitId, picks }).ok) continue;
     for (let i = 0; i < 4 && SK.pendingChoice(g); i++) E.act(g, HOST, skillAnswer(g, u.side));
     const ac = g.turn.activation;
-    const lasting = buffCount(g) - before;
+    const ctl = controlValue(s, g, u, P);
+    const lasting = buffCount(g) - before - ctl.counted;
     // what the skill itself did (plans() scores from its own starting state), then the best rest of the turn
     let score = outcomeScore(s, g, u.side, S, {}) + (ac && ac.unitId === unitId ? (plans(g, unitId, { ...opts, noSkill: true })[0] || { score: 0 }).score : 0);
-    score += 0.12 * worth(s, u) * lasting;
+    score += 0.12 * worth(s, u) * lasting + ctl.v;
     score += ruleBreakValue(s, g, u, opts, P);
     if (!best || score > best.score) best = { score, picks };
   }
   E.setRng(Math.random);
   return best && best.score > best0 + 0.05 * worth(s, u) ? { type: 'useSkill', unitId, picks: best.picks } : null;
+}
+/**
+ * Control effects (David, 2026-12-14): what statuses put on enemy units are worth, by what they take away and from whom.
+ * A status that ends this round is worth nothing on a unit that has already acted this round; lowered defences are worth
+ * what our units still to act this round can do with them. Before this the AI counted every new status the same small
+ * amount, and none for one that ended this round, so it never used "can't attack" or "strip defenses" (cal32).
+ * Returns { v, counted } — counted: how many of them the old flat "lasting" count would also have counted.
+ */
+const CONTROL_W = { cantMoveOrAttack: 0.3, skipTurn: 0.3, cantAttack: 0.2, cantAttackSource: 0.12, cantAttackNearSource: 0.12, cantMove: 0.1,
+  moveOrAttack: 0.1, halfMove: 0.06, maxMove1: 0.08, cantMoveAway: 0.06, cantApproachSource: 0.06, isolated: 0.05, noTactics: 0.03, stripDefenses: 0.1 };
+function controlValue(s, g, u, P) {
+  const al = E.alliance(u.side), round = (g.turn && g.turn.round) || 0;
+  let v = 0, counted = 0;
+  for (const x of E.liveUnits(g)) {
+    if (E.alliance(x.side) === al) continue;
+    const old = new Set((E.unitById(s, x.id)?.fx?.buffs || []).map(b => b.id));
+    for (const b of x.fx?.buffs || []) {
+      if (!b.status || old.has(b.id)) continue;
+      if (b.until.kind !== 'round' || b.until.round > round) counted++;
+      const endsNow = b.until.kind === 'round' && b.until.round <= round;
+      let w = CONTROL_W[b.status] ?? 0.05, bite = 1;
+      if (b.status === 'noSkills') w = x.officerId && E.officerOf(g, x)?.battle?.active ? 0.2 : 0.02;
+      else if (b.status === 'noPassive') w = x.officerId ? 0.12 : 0.02;
+      if (b.status === 'stripDefenses') // our units (this one included) that can still hit it while it lasts
+        bite = Math.min(3, E.liveUnits(g).filter(o => E.alliance(o.side) === al && (o.id === u.id || !(o.round && o.round.activated) || !endsNow)
+          && E.manhattan(o, x) <= E.movementOf(g, o) + (E.typeOf(g, o).rangeMax || 1)).length);
+      else if (endsNow && x.round && x.round.activated) bite = 0; // it has already had its turn this round
+      v += w * bite * worth(g, x) * (x.officerId ? 1.3 : 1);
+    }
+  }
+  return { v: v * [0.4, 0.6, 0.8, 1, 1.1, 1.2][P.level ?? 3], counted };
 }
 /**
  * What a rule-breaking skill hands out that the turn's own score can't see (David, 2026-11-19): turns it gives allies
@@ -1885,3 +1953,4 @@ export function aiStep(s, sides, opts = {}) {
 
 /** For the tests. */
 export { simThreat as _simThreat, traitHit as _traitHit, traitPosition as _traitPosition };
+export { controlValue as _controlValue, knownSkillThreat as _knownSkillThreat };
