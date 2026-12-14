@@ -74,3 +74,22 @@ test('held enemies: no reach for one that can\'t act next turn; only where it st
   u(1).fx.acts = (u(1).fx.acts || 0) + 1;
   assert.strictEqual(AI.heldNext(s, u(1)), null);
 });
+
+test('control picks: the AI stuns the enemy that would hurt it most, not the weakest one', () => {
+  const { s, ids, u } = setup([off('c', 'Stun', STUN)], [{ side: 'enemy', x: 5, y: 5, officerId: 'c' }, { side: 'player', owner: 'p1', x: 7, y: 5 }, { side: 'player', owner: 'p1', x: 5, y: 8 }]);
+  u(1).men = 100; u(2).men = 20; // a fresh unit and a wrecked one, both in reach
+  turnOf(s, ids[0]);
+  const a = AI.nextAction(s, ids[0], { level: 3 });
+  if (a.type === 'useSkill') assert.deepStrictEqual(a.picks.e, [ids[1]]);
+  else assert.fail('expected the stun to be used, got ' + a.type);
+});
+
+test('move-or-attack: it can still move, but its blow reaches only from where it stands', () => {
+  const { s, ids, u } = setup([off('c', 'Stun', STUN)], [{ side: 'player', owner: 'p1', x: 5, y: 5, officerId: 'c' }, { side: 'enemy', x: 8, y: 5 }]);
+  turnOf(s, ids[0]); must(R.act(s, HOST, { type: 'useSkill', unitId: ids[0], picks: { e: [ids[1]] } }));
+  u(1).fx.buffs.forEach(b => { if (b.status) b.status = 'moveOrAttack'; });
+  const ar = AI._foeArea(s, u(1));
+  assert.strictEqual(ar.move.size, 0);
+  assert.deepStrictEqual([...ar.attack].sort(), ['7,5', '8,4', '8,6', '9,5'].sort());
+  assert.ok(!AI.heldNext(s, u(1)).still, 'not stuck: surrounding it gets no extra');
+});

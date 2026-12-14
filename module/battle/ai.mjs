@@ -822,6 +822,7 @@ function knownSkillThreat(s, u, P) {
   for (const id of Object.keys(seen)) {
     const X = E.unitById(s, id); if (!X || !E.alive(X) || !E.hostile(X, u)) continue;
     const o = E.officerOf(s, X), act = SK.specsOf(s, X)?.active; if (!o || !act) continue;
+    if (SK.status(s, X, 'noSkills')) continue; // silenced for now (2026-12-14)
     const chk = E.skillCheck(s, X, o);
     if (!chk.ok && !/Recharging[^0-9]*1\b/.test(String(chk.reason || '')) && !/Officer skill already used this turn/.test(String(chk.reason || ''))) continue;
     const picks = Object.fromEntries((act.pick || []).map(p => [p.id, p]));
@@ -1610,7 +1611,7 @@ function skillOption(s, unitId, opts, P) {
   const u = E.unitById(s, unitId), o = E.officerOf(s, u), act = o && o.battle && o.battle.active;
   if (!act || !E.skillCheck(s, u, o).ok) return null;
   if (act.manual && !act.do) return null; // nothing the engine does: the GM plays it
-  const combos = pickCombos(s, u, act.pick || [], P.level >= 3 ? 3 : P.level >= 2 ? 2 : 1);
+  const combos = pickCombos(s, u, act.pick || [], P.level >= 3 ? 3 : P.level >= 2 ? 2 : 1, act);
   if (!combos.length) return null;
   const rand = seeded(hashStr(unitId + ':skill:' + s.turn.round));
   const S = strategy(s, u.side);
@@ -1648,22 +1649,24 @@ function skillOption(s, unitId, opts, P) {
  */
 export function heldNext(s, e) {
   const round = (s.turn && s.turn.round) || 0, acts = (e.fx && e.fx.acts) || 0;
-  let still = false, quiet = false;
+  let still = false, quiet = false, anyway = false;
   for (const b of (e.fx && e.fx.buffs) || []) {
     if (!b.status) continue;
     if (b.until.kind === 'round' && (b.until.round < round || (b.until.round === round && e.round && e.round.activated))) continue;
     if ((b.until.kind === 'actEnd' || b.until.kind === 'actStart') && b.until.acts <= acts) continue;
     if (b.status === 'cantMoveOrAttack' || b.status === 'skipTurn') { still = true; quiet = true; }
     else if (b.status === 'cantMove') still = true;
+    else if (b.status === 'moveOrAttack') { still = true; anyway = true; } // it can move or strike, not both: its blow reaches only from where it stands
     else if (b.status === 'cantAttack') quiet = true;
   }
-  return still || quiet ? { still, quiet } : null;
+  return still || quiet ? { still: still && !anyway, strikeHere: still, quiet } : null;
 }
 /** An enemy's reach as the AI should fear it: none for one that can't attack next turn, no move for one that can't move. */
 function foeArea(s, e) {
   const h = heldNext(s, e);
   if (!h) return E.threatArea(s, e);
   if (h.quiet) return { move: new Set(), attack: new Set() };
+  if (!h.strikeHere) return E.threatArea(s, e);
   const ar = E.threatArea(s, e), t = E.typeOf(s, e), lo = t.rangeMin || 1, hi = t.weapon === 'ranged' ? (t.rangeMax || 1) : 1;
   const attack = new Set([...ar.attack, ...ar.move].filter(k => { const [x, y] = k.split(',').map(Number); const d = Math.abs(x - e.x) + Math.abs(y - e.y); return d >= lo && d <= hi; }));
   return { move: new Set(), attack };
@@ -1687,7 +1690,10 @@ function controlValue(s, g, u, P) {
         bite = Math.min(3, E.liveUnits(g).filter(o => E.alliance(o.side) === al && (o.id === u.id || !(o.round && o.round.activated) || !endsNow)
           && E.manhattan(o, x) <= E.movementOf(g, o) + (E.typeOf(g, o).rangeMax || 1)).length);
       else if (endsNow && x.round && x.round.activated) bite = 0; // it has already had its turn this round
-      v += w * bite * worth(g, x) * (x.officerId ? 1.3 : 1);
+      // what it takes away depends on what the unit could do: its strength, and whether it can reach us next turn
+      const reach = E.movementOf(g, x) + ((E.typeOf(g, x).weapon === 'ranged' ? E.typeOf(g, x).rangeMax : 1) || 1);
+      const threatens = b.status === 'stripDefenses' || E.liveUnits(g).some(o => E.alliance(o.side) === al && E.manhattan(o, x) <= reach + 1);
+      v += w * bite * worth(g, x) * (0.4 + 0.6 * x.men / mx(x)) * (threatens ? 1 : 0.4) * (x.officerId ? 1.3 : 1);
     }
   }
   return { v: v * [0.4, 0.6, 0.8, 1, 1.1, 1.2][P.level ?? 3], counted };
@@ -1726,7 +1732,7 @@ function activeWorth(g, unitId, opts, P) {
   if (!act) return 0;
   f.turn.activation = { unitId, step: 'move', started: false, tilesMoved: 0, from: { x: x.x, y: x.y } }; x.round.activated = false; x.round.skillUsed = false;
   const S = strategy(f, x.side); let best = 0;
-  for (const picks of pickCombos(f, x, act.pick || [], 1)) {
+  for (const picks of pickCombos(f, x, act.pick || [], 1, act)) {
     const h = fork(f), b0 = buffCount(h);
     if (!E.act(h, HOST, { type: 'useSkill', unitId, picks }).ok) continue;
     for (let i = 0; i < 4 && SK.pendingChoice(h); i++) E.act(h, HOST, skillAnswer(h, x.side));
@@ -1754,16 +1760,27 @@ function ridePathOptions(s, u, max) {
   return out.sort((a, b) => foesOn(b) - foesOn(a));
 }
 /** A few likely choices for an active's picks: enemies near and weak, allies hurt or in the fight, squares by enemies. */
-function pickCombos(s, u, picks, k) {
+function pickCombos(s, u, picks, k, act = null) {
   if (!picks.length) return [{}];
   if (picks.length === 1 && picks[0].side === 'path') return ridePathOptions(s, u, SK.pathMax(s, u, picks[0])).slice(0, k + 3).map(p => ({ [picks[0].id]: p }));
   const foes = E.liveUnits(s).filter(e => E.hostile(e, u));
+  const mine = E.liveUnits(s).filter(o => !E.hostile(o, u));
   const near = (p) => Math.min(99, ...foes.map(e => E.manhattan(e, p)));
+  // picks that put a control status on enemies (David, 2026-12-14): hold the enemy that would hurt us most next —
+  // a strong one that can reach our units and hasn't had its turn, an officer whose active is ready — not the weakest
+  const controls = new Set((act?.do || []).filter(st => st && st.status && st.who && st.who.pick !== undefined).map(st => st.who.pick));
+  const danger = (x) => {
+    const reach = E.movementOf(s, x) + ((E.typeOf(s, x).weapon === 'ranged' ? E.typeOf(s, x).rangeMax : 1) || 1);
+    const threatens = mine.some(o => E.manhattan(o, x) <= reach + 1);
+    const o = x.officerId && E.officerOf(s, x), ready = o && o.battle?.active && E.skillCheck(s, x, o).ok;
+    return worth(s, x) * (x.men / mx(x)) * (threatens ? 1 : 0.3) * (x.round && x.round.activated ? 0.8 : 1.2) * (ready ? 1.4 : 1) * (heldNext(s, x) ? 0.2 : 1);
+  };
   const rank = (pk, earlier = {}) => {
     const c = SK.pickCandidates(s, u, pk, earlier);
     const val = (id) => {
       if (Array.isArray(id)) return -near({ x: id[0], y: id[1] });
       const x = E.unitById(s, id);
+      if (pk.side === 'enemies' && controls.has(pk.id)) return danger(x);
       return pk.side === 'enemies' ? -(x.men / mx(x)) * 2 - x.morale / 50 - E.manhattan(u, x) / 4 + (x.officerId ? 0.5 : 0)
         : -(x.morale / 50) - near(x) / 3 + (x.id === u.id ? 0.2 : 0);
     };
