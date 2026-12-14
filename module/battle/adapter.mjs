@@ -6,6 +6,7 @@ import { touchedBy } from "./touched.mjs";
 // engine. Runs only on the active GM's client; players reach it through queries.
 import * as E from "./engine.mjs";
 import { traitTiersOf, shieldArmorOf } from "./traits.mjs";
+import { engineArea, tokenInArea } from "./battle-area.mjs";
 import { REINFORCE_FLAG, REINFORCE_TOKEN_FLAG, zonesOf as reinforceZonesOf, isWaiting as isWaitingReinforcement } from "./reinforce-rules.mjs";
 import { equipmentByName } from "./equipment-data.mjs";
 import { allStocks, settleSiegeLosses } from "../siege-stock.mjs";
@@ -174,6 +175,7 @@ export function buildState(battle, { useLastPosition = null, terrainFor = null }
   s.revealPicks = battle.revealPicks ?? []; // battle-start reveals waiting for the GM (or the AI) to pick a hidden enemy
   s.deployZones = scene?.getFlag?.(SYSTEM_ID, DEPLOY_FLAG) ?? []; // deployment squares, saved with the scene
   s.fog = !!scene?.getFlag?.(SYSTEM_ID, "fogOfWar"); // fog of war (David, 2026-11-30): a scene setting
+  s.area = engineArea(scene); // the battle area (David, 2026-12-14): only what's inside takes part
   s.objectives = foundry.utils.deepClone(scene?.getFlag?.(SYSTEM_ID, OBJECTIVES_FLAG) ?? emptyObjectives()); // victory / defeat conditions
   s.objState = battle.objState ?? freshObjState();
   s.aiSeen = battle.aiSeen ?? null; // where each side last saw the other's units (the AI remembers hidden ones)
@@ -202,6 +204,7 @@ export function buildState(battle, { useLastPosition = null, terrainFor = null }
   const officers = new Map();
   const rzones = reinforceZonesOf(scene.getFlag?.(SYSTEM_ID, REINFORCE_FLAG));
   for (const tok of unitTokens(scene)) {
+    if (s.area && !tokenInArea(tok, scene)) continue; // outside the battle area: sits this battle out (reinforcements too)
     const rzId = tok.getFlag?.(SYSTEM_ID, REINFORCE_TOKEN_FLAG);
     if (isWaitingReinforcement(rzId, rzones)) { // reinforcements not yet arrived: not in the battle
       // ...but their own side knows they are coming, and when (the battle AI plays for time until then)

@@ -125,7 +125,7 @@ function unseenTargets(s, side) {
   const al = E.alliance(side), seen = E.fogSquares(s, al), mine = E.liveUnits(s).filter(u => E.alliance(u.side) === al && Number.isFinite(u.x));
   if (!mine.length || !s.map || !(s.map.cols > 0)) return [];
   const out = [];
-  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (!seen.has(x + ',' + y) && !['mountain', 'city'].includes(s.map.tiles?.[x + ',' + y]?.terrain)) out.push({ x, y, d: nearest({ x, y }, mine) });
+  for (let y = 0; y < s.map.rows; y++) for (let x = 0; x < s.map.cols; x++) if (E._inBounds(s, x, y) && !seen.has(x + ',' + y) && !['mountain', 'city'].includes(s.map.tiles?.[x + ',' + y]?.terrain)) out.push({ x, y, d: nearest({ x, y }, mine) });
   out.sort((a, b) => a.d - b.d);
   const pick = [];
   for (const p of out) { if (pick.length >= 6) break; if (pick.every(q => E.manhattan(q, p) >= 3)) pick.push({ x: p.x, y: p.y }); }
@@ -1782,7 +1782,7 @@ export function gatherFirst(s, u) {
     const spots = [];
     if (a.ground) for (let dx = -R; dx <= R; dx++) for (let dy = -R + Math.abs(dx); dy <= R - Math.abs(dx); dy++) {
       const x = u.x + dx, y = u.y + dy;
-      if (x >= 0 && y >= 0 && x < s.map.cols && y < s.map.rows && SK.onTerrain(s, x, y, a.ground)) spots.push([x, y]);
+      if (E._inBounds(s, x, y) && SK.onTerrain(s, x, y, a.ground)) spots.push([x, y]);
     }
     if (a.ground && !spots.length) continue;
     const covered = (x) => E.manhattan(x, u) <= R && (!a.ground || SK.onTerrain(s, x.x, x.y, a.ground));

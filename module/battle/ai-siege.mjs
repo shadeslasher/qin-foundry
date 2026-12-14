@@ -30,6 +30,7 @@ export function moverKind(s, u) {
 
 /** The cost to enter a square on the way in (Infinity: can't), for a mover of this kind and alliance. */
 function stepCost(s, x, y, kind, al) {
+  if (s.area && !E._inBounds(s, x, y)) return Infinity; // outside the battle area (2026-12-14)
   const g = E.gateAt(s, x, y);
   if (g) {
     if (g.state === 'open' || g.state === 'broken' || g.state === 'burned') return 1;

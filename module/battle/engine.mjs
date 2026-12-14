@@ -66,7 +66,8 @@ const friendly = (a, b) => !hostile(a, b);
 const passive = (s, u) => { const o = officerOf(s, u); return (o && o.passive && o.passive.effects) || {}; };
 const unitAt = (s, x, y) => liveUnits(s).find(u => u.x === x && u.y === y) || null;
 const terrainAt = (s, x, y) => s.map.terrain[x + ',' + y] || 'flat';
-const inBounds = (s, x, y) => x >= 0 && y >= 0 && x < s.map.cols && y < s.map.rows;
+// the battle area (David, 2026-12-14): its edge is the map's edge for the battle (state.area = {x0, y0, x1, y1}, inclusive)
+const inBounds = (s, x, y) => x >= 0 && y >= 0 && x < s.map.cols && y < s.map.rows && (!s.area || (x >= s.area.x0 && y >= s.area.y0 && x <= s.area.x1 && y <= s.area.y1));
 /**
  * A square's terrain effects from the battle map (terrain + overlays, added together), or null when the scene
  * has no battle map (then the older region-based terrain applies).

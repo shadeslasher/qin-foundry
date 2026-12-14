@@ -34,6 +34,25 @@
     {{#if paired}}<span></span>{{else}}<a data-action="objRemove" data-id="{{id}}" title="Remove"><i class="fa-solid fa-xmark"></i></a>{{/if}}
   </li>
 {{/inline}}
+{{#*inline "areaCard"}}
+  <div class="qin-card qin-area-card"><h4><i class="fa-solid fa-vector-square"></i> Battle area</h4>
+    {{#if areaCard.set}}
+      <p class="qin-muted">{{areaCard.w}} × {{areaCard.h}} squares. Inside: {{areaCard.pin}} player/ally · {{areaCard.ein}} enemy unit{{#unless (eq areaCard.ein 1)}}s{{/unless}}.{{#if areaCard.outside}} Sitting out: {{areaCard.outside}}.{{/if}}</p>
+      {{#if areaCard.rzOut}}<p class="qin-warn">{{areaCard.rzOut}} waiting reinforcement{{#unless (eq areaCard.rzOut 1)}}s are{{else}} is{{/unless}} outside the area: they won't come in.</p>{{/if}}
+      {{#if areaCard.objOut}}<p class="qin-warn">{{areaCard.objOut}} objective{{#unless (eq areaCard.objOut 1)}}s are{{else}} is{{/unless}} outside the area: no one can reach {{#unless (eq areaCard.objOut 1)}}them{{else}}it{{/unless}}.</p>{{/if}}
+    {{else}}<p class="qin-muted">No area: the battle uses the whole scene.</p>{{/if}}
+    <div class="qin-btns">
+      <button type="button" data-action="areaPick" class="{{#if areaCard.picking}}qin-on{{else}}qin-primary{{/if}}" title="Drag a rectangle on the map; only what's inside takes part, and players see only it"><i class="fa-solid fa-vector-square"></i> {{#if areaCard.set}}Set a new area{{else}}Set battle area{{/if}}</button>
+      {{#if areaCard.set}}<button type="button" data-action="areaClear" title="Back to the whole scene: nothing hidden"><i class="fa-solid fa-xmark"></i> Clear area</button>{{/if}}
+    </div>
+    {{#if areaCard.set}}<h4>Players' view</h4>
+    <div class="qin-btns">
+      {{#if areaCard.all}}<button type="button" data-action="areaHideOutside" title="Black outside the area again (earlier areas are hidden too)"><i class="fa-solid fa-eye-slash"></i> Hide outside the area</button>
+      {{else}}<button type="button" data-action="areaRevealAll" title="Players see the whole map and every token"><i class="fa-solid fa-eye"></i> Reveal the whole map</button>{{/if}}
+    </div>
+    <p class="qin-muted">{{#if areaCard.all}}Players see the whole map.{{else}}Players see only the area{{#if areaCard.seen}} and the {{areaCard.seen}} earlier one{{#unless (eq areaCard.seen 1)}}s{{/unless}} (terrain only){{/if}}.{{/if}}</p>{{/if}}
+  </div>
+{{/inline}}
 {{#*inline "fogCard"}}
   <div class="qin-card qin-siege-switch qin-fog-switch">
     <div class="qin-siege-row"><i class="fa-solid fa-smog"></i><b>Fog of war</b>
@@ -83,6 +102,7 @@
       <p>The GM hasn't started a battle.</p>
     {{/if}}
   </div>
+  {{#if areaCard}}{{> areaCard}}{{/if}}
   {{#if fogCard}}{{> fogCard}}{{/if}}
   {{#if deploy}}{{> deployCard}}{{/if}}
   {{#if objCard}}{{> objectivesCard}}{{/if}}
@@ -98,6 +118,7 @@
       {{/each}}
     </div>
   </div>
+  {{#if areaCard}}{{> areaCard}}{{/if}}
   {{#if fogCard}}{{> fogCard}}{{/if}}
   {{#if siegeCard}}
   <div class="qin-card qin-siege-switch">

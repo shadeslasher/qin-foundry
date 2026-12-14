@@ -11,6 +11,7 @@ import { importBattleMap } from "./battlemap.mjs";
 import { deployListState, deployUnit, undeployUnit } from "./deploy-drop.mjs";
 import { deployCardState, startZoneBrush, clearZones, confirmZones, discardZones, savedZones } from "./deploy.mjs";
 import { reinforceCardState, newZone, removeZone, startReinforceBrush, arriveNow, setZoneRound, toggleZoneShown } from "./reinforce.mjs";
+import { areaCardState, startAreaPick, clearArea, revealAll } from "./battle-area.mjs";
 import { objectivesCardState, addCondition, removeCondition, setRounds, startPick, startExtractionBrush, announceObjectiveChanges, discardObjectiveChanges } from "./objectives-ui.mjs";
 
 const QUERY = `${SYSTEM_ID}.battle`;
@@ -139,6 +140,10 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
       objExtract: (ev, el) => startExtractionBrush(el.dataset.mode),
       objAnnounce: () => announceObjectiveChanges(),
       objDiscard: () => discardObjectiveChanges(),
+      areaPick: () => startAreaPick(),
+      areaClear: () => clearArea(),
+      areaRevealAll: () => revealAll(true),
+      areaHideOutside: () => revealAll(false),
       fogToggle: async function () {
         const sc = canvas.scene; if (!sc || !game.user.isGM) return;
         const on = !sc.getFlag(SYSTEM_ID, "fogOfWar");
@@ -180,6 +185,7 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
     const ctx = { isGM: game.user.isGM, active: battle.active, sceneName: canvas.scene?.name ?? "—", sideChoices: SIDES, compactUnits: !!game.settings.get(SYSTEM_ID, "compactUnits") };
     // the map generator card: GM only, on scenes imported from the map generator
     const mf = game.user.isGM ? mapFlag(canvas.scene) : null;
+    if (game.user.isGM && canvas.scene) ctx.areaCard = areaCardState(canvas.scene); // the battle area (2026-12-14)
     if (mf) ctx.fogCard = { on: !!canvas.scene.getFlag(SYSTEM_ID, "fogOfWar") }; // fog of war (David, 2026-11-30), a scene setting
     if (mf) ctx.mapCard = !mf.layoutCode ? { why: "This map has no layout code, so it can't be redrawn. Re-import it from a new export." }
       : !hasMapRenderer() ? { why: "Redrawing and painting this map need the map generator, which comes with the Three Kingdoms module." }

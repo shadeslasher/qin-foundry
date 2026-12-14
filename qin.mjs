@@ -25,6 +25,7 @@ import { refreshBattleUI, repositionBattleUI, lockUnitTokens, lockUnitMoves, onU
 import { refreshTactics, registerTactics } from "./module/battle/tactics-ui.mjs";
 import { registerDeployZones, drawDeployZones, setDeployChangeHandler } from "./module/battle/deploy.mjs";
 import { registerFog } from "./module/battle/fog.mjs";
+import { registerBattleArea } from "./module/battle/battle-area.mjs";
 import { registerPreBattleCover } from "./module/battle/cover.mjs";
 import { registerReinforcements, drawReinforceZones, setReinforceChangeHandler } from "./module/battle/reinforce.mjs";
 import { registerTileTip, toggleTileTip, tileTipEnabled } from "./module/battle/tile-tip.mjs";
@@ -333,6 +334,7 @@ registerUnitInfo();
 registerTactics();
 registerDeployZones();
 registerFog(); // fog of war on the map (2026-11-30)
+registerBattleArea(); // the battle area: only what is inside takes part, players see only it (2026-12-14)
 registerPreBattleCover();
 registerReinforcements();
 registerEquipment();
