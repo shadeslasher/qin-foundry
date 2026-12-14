@@ -467,6 +467,7 @@ button.qin-armed { outline: 2px solid #9b2c22; }
 .qin-tac-banner b { display: block; font-size: 34px; line-height: 1.15; text-shadow: 2px 2px 0 #000; letter-spacing: .5px; }
 .qin-gate-row { display: grid; grid-template-columns: 1fr auto auto; gap: 4px; align-items: center; margin: 3px 0; font-size: 12px; }
 .qin-gate-row select { font-size: 12px; height: 24px; }
+.qin-gate-hp { white-space: nowrap; } .qin-gate-hp input { width: 46px; height: 22px; font-size: 12px; padding: 0 3px; }
 
 /* ---------- battle map painter ---------- */
 .qin-map-editor .window-content { padding: 8px 10px; }

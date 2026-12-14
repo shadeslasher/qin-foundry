@@ -506,6 +506,12 @@ function animateChanges(scene, before, s, entries, actionType = null) {
     if (e.detail?.type === "tactic") { steps.push({ kind: "tactic", tactic: e.detail.tactic }); continue; }
     if (e.detail?.type === "reload") { steps.push({ kind: "reload", unit: e.detail.unit }); continue; } // a crossbow unit reloads (David, 2026-11-10)
     if (e.detail?.type === "setFire") { steps.push({ kind: "setFire", x: e.detail.x, y: e.detail.y }); continue; }
+    // the GM switches a gate's state on the panel (David, 2026-12-14): a word rises over the gate for everyone
+    if (e.detail?.type === "gate" && e.detail.gm && e.detail.was !== e.detail.state) {
+      const g = (s.siege?.gates ?? []).find(q => q.id === e.detail.gate);
+      if (g) steps.push({ kind: "gateState", squares: g.squares, state: e.detail.state, was: e.detail.was });
+      continue;
+    }
     if (e.detail?.type === "gateHit") { // a unit batters a gate: lunge, impact on the gate, the damage over it
       const g = (s.siege?.gates ?? []).find(q => q.id === e.detail.gate);
       if (g) steps.push({ kind: "gateHit", unit: e.detail.by, squares: g.squares, damage: e.detail.damage, broken: e.detail.hp <= 0 });

@@ -347,6 +347,11 @@ export class BattlePanel extends api.HandlebarsApplicationMixin(api.Application 
     }));
     this.element.querySelectorAll("input[data-obj-rounds]").forEach(inp => inp.addEventListener("change", () => setRounds(inp.dataset.objRounds, inp.value)));
     this.element.querySelectorAll("input[data-rz-round]").forEach(inp => inp.addEventListener("change", () => setZoneRound(inp.dataset.rzRound, inp.value)));
+    // gate health set exactly (David, 2026-12-14)
+    this.element.querySelectorAll("input[data-gate-hp]").forEach(inp => inp.addEventListener("change", () => {
+      const v = Math.round(Number(inp.value)); if (!Number.isFinite(v)) return;
+      battleRequest({ type: "setGate", gateId: inp.dataset.gateHp, hp: Math.max(0, v) });
+    }));
     this.element.querySelectorAll("select[data-gate]").forEach(sel => sel.addEventListener("change", () => {
       battleRequest({ type: "setGate", gateId: sel.dataset.gate, [sel.dataset.field]: sel.value });
       // the owner is remembered with the scene, so the next battle on this map starts with it (David, 2026-12-02)

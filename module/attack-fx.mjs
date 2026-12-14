@@ -282,6 +282,11 @@ const FLOAT_STYLES = {
   dodgeFail: { text: "Dodge failed", fill: "#bbbbbb", fontSize: 22 },
   damage: { fill: "#ff3b30", fontSize: 42 },
   heal: { fill: "#5fd36b", fontSize: 34 },
+  gateLocked: { fill: "#b9c6d6", fontSize: 34 },
+  gateOpened: { fill: "#8fe08f", fontSize: 34 },
+  gateBroken: { fill: "#ff4a3a", fontSize: 44 },
+  gateBurned: { fill: "#ff9a3a", fontSize: 44 },
+  gateRepaired: { fill: "#ffd84a", fontSize: 36 },
 };
 
 export function floatLocal(at, style, text) {
@@ -982,6 +987,18 @@ function volley(from, to, count = 12) {
  * A unit batters a gate (David, 2026-11-01): it lunges at the gate, the gate shudders with a burst of dust and
  * splinters, and the damage floats over it. A gate that gives way bursts bigger.
  */
+/** The GM switched a gate's state (David, 2026-12-14): its word rises over the gate. Back from broken or burned = repaired. */
+const GATE_WORDS = { locked: ["gateLocked", "Gate locked"], open: ["gateOpened", "Gate opened"], broken: ["gateBroken", "Gate broken!"],
+  burned: ["gateBurned", "Gate burned!"], repaired: ["gateRepaired", "Gate repaired"] };
+export function gateStateWord(state, was) {
+  return GATE_WORDS[(was === "broken" || was === "burned") && (state === "locked" || state === "open") ? "repaired" : state] ?? null;
+}
+function playGateState(st) {
+  const w = gateStateWord(st.state, st.was); if (!w) return;
+  const size = canvas.grid?.size ?? 100;
+  const xs = st.squares.map(([x]) => x), ys = st.squares.map(([, y]) => y);
+  floatLocal({ x: (Math.min(...xs) + Math.max(...xs) + 1) / 2 * size, y: (Math.min(...ys) + Math.max(...ys) + 1) / 2 * size - size * 0.2 }, w[0], w[1]);
+}
 async function playGateHit(token, st) {
   const size = canvas.grid?.size ?? 100;
   const xs = st.squares.map(([x]) => x), ys = st.squares.map(([, y]) => y);
@@ -1161,6 +1178,9 @@ async function playBattleAnimNow({ sceneId, steps }) {
         await playTacticTrigger(st.tactic);
       } else if (st.kind === "setFire") {
         await playSetFire(st.x, st.y);
+      } else if (st.kind === "gateState") {
+        playGateState(st);
+        await wait(900);
       } else if (st.kind === "gateHit") {
         await playGateHit(tok(st.unit), st);
       } else if (st.kind === "reload") {

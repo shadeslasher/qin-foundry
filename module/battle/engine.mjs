@@ -3080,10 +3080,11 @@ const ACTIONS = {
   closeGate(s, actor, a) { return gateAction(s, actor, a, 'locked'); },
   setGate(s, actor, a) { // GM: who owns a gate, and its state (locked, open, broken, burned)
     const g = s.siege && s.siege.gates.find(x => x.id === a.gateId); if (!g) return err('No such gate');
+    const was = g.state;
     if (a.owner) { if (!['friendly', 'enemy'].includes(a.owner)) return err('Bad owner'); g.owner = a.owner; }
-    if (a.state) { if (!['locked', 'open', 'broken', 'burned'].includes(a.state)) return err('Bad state'); const was = g.state; g.state = a.state; gateHp(g); if ((was === 'broken' || was === 'burned') && (a.state === 'locked' || a.state === 'open')) g.hp = g.maxHp; if (a.state === 'broken' || a.state === 'burned') g.hp = 0; }
+    if (a.state) { if (!['locked', 'open', 'broken', 'burned'].includes(a.state)) return err('Bad state'); g.state = a.state; gateHp(g); if ((was === 'broken' || was === 'burned') && (a.state === 'locked' || a.state === 'open')) g.hp = g.maxHp; if (a.state === 'broken' || a.state === 'burned') g.hp = 0; }
     if (a.hp !== undefined) { gateHp(g); g.hp = clamp(Math.round(Number(a.hp) || 0), 0, g.maxHp); if (g.hp <= 0 && (g.state === 'locked' || g.state === 'open')) g.state = 'broken'; }
-    log(s, 'GM: gate ' + g.id + ' is ' + g.state + ' (' + g.owner + ').', { type: 'gate', gate: g.id, state: g.state });
+    log(s, 'GM: gate ' + g.id + ' is ' + g.state + ' (' + g.owner + ').', { type: 'gate', gate: g.id, state: g.state, was, gm: true });
     settle(s);
   },
   reinvigorate(s, actor, a) { // War Horn: an adjacent ally that has acted takes another turn at once; this unit's turn ends

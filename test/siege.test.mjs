@@ -308,3 +308,16 @@ test('gates from the map keep their facing and a saved owner (David, 2026-12-02)
   assert.strictEqual(g.owner, 'enemy');
   assert.strictEqual(gatesFromMap(flag)[0].owner, 'friendly');
 });
+
+test('GM gate switches log the old state for the word over the gate; exact health (2026-12-14)', () => {
+  const s = city(); const g = s.siege.gates.find(x => x.id === 'g1');
+  const last = () => s.log.at(-1).detail;
+  must(R.act(s, HOST, { type: 'setGate', gateId: 'g1', state: 'open' }));
+  assert.deepStrictEqual([last().gm, last().was, last().state], [true, 'locked', 'open']);
+  must(R.act(s, HOST, { type: 'setGate', gateId: 'g1', hp: 30 }));
+  assert.strictEqual(g.hp, 30); assert.strictEqual(last().was, last().state, 'health only: no state change, no word');
+  must(R.act(s, HOST, { type: 'setGate', gateId: 'g1', hp: 0 }));
+  assert.deepStrictEqual([g.state, last().was], ['broken', 'open'], '0 health breaks it');
+  must(R.act(s, HOST, { type: 'setGate', gateId: 'g1', state: 'locked' }));
+  assert.strictEqual(g.hp, g.maxHp, 'repaired');
+});
