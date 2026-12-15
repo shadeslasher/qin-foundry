@@ -901,6 +901,26 @@ function cutOff(s, u) {
   return Math.max(0, Math.min(2, foe / mine - 1.2));
 }
 
+/** A plan that wins the unit another turn at once (Lu Bu: an enemy falls on his turn), David 2026-12-15: the AI aims for it
+ *  rather than it just happening. Worth the best it could do with that turn (searched shallowly), from level 2. */
+function gotExtraTurn(base, f, unitId) {
+  const had = (base.skillExtra || []).some(e => (e && e.unitId) === unitId) || !!(base.turn.activation && base.turn.activation.interject && base.turn.activation.unitId === unitId);
+  if (had) return false;
+  const ac = f.turn && f.turn.activation;
+  return (f.skillExtra || []).some(e => (e && e.unitId) === unitId && !e.moveOnly) || !!(ac && ac.unitId === unitId && ac.interject && !ac.noAttack);
+}
+function extraTurnGain(base, f, unitId, opts, P) {
+  if (!gotExtraTurn(base, f, unitId)) return 0;
+  const g = fork(f), x = E.unitById(g, unitId); if (!x || !E.alive(x)) return 0;
+  const ac = g.turn.activation;
+  if (!(ac && ac.unitId === unitId && ac.interject)) { // still queued: start it as the engine would
+    g.skillExtra = (g.skillExtra || []).filter(e => (e && e.unitId) !== unitId); x.round = { ...x.round, moved: false, attacked: false };
+    g.turn.activation = { unitId, step: 'move', started: false, tilesMoved: 0, from: { x: x.x, y: x.y }, interject: true }; }
+  const best = plans(g, unitId, { ...opts, noSkill: true, noExtra: true, level: Math.min(P.level, 2) })[0];
+  return best ? 0.9 * Math.max(0, best.score) : 0;
+}
+/** How many turns of a new stack a side counts on by level (it keeps it for the rest of the battle). */
+const STACK_TURNS = [1, 1, 2, 4, 5, 6];
 function traitPosition(s0, s1, u0, u1, P, S) {
   const lw = [0, 0, 0.6, 0.85, 1, 1.1][P.level]; if (!lw || !u1 || u1.status !== 'active') return 0;
   const w = worth(s0, u0), tr = (k) => E.unitTrait(u0, k);
@@ -918,7 +938,9 @@ function traitPosition(s0, s1, u0, u1, P, S) {
   if (u0.officerId) for (const cs of SK.counterStakes(s0, u0)) {
     const moved = u1.x !== u0.x || u1.y !== u0.y;
     if (cs.hold && moved) v -= 0.01 * w * 0.5 * cs.hold;
-    if (cs.kill) { const k = ((u1.fx && u1.fx.counters) || {})[cs.counter] || 0; if (k > cs.cur) v += 0.01 * w * cs.kill * (k - cs.cur); }
+    // a stack lasts the rest of the battle (David, 2026-12-15: go for the easy kills that build it): worth several turns of it
+    const gain = cs.kill || cs.win;
+    if (gain) { const k = ((u1.fx && u1.fx.counters) || {})[cs.counter] || 0; if (k > cs.cur) v += 0.01 * w * gain * (k - cs.cur) * STACK_TURNS[P.level]; }
   }
   // staying hidden (hidden units strike from hiding; Ambusher doubles that)
   const hideW = (tr('ambusher') ? 2 : 1) * (tr('stalk') ? 1.3 : 1) * (S.posture === 'defensive' || S.posture === 'stall' ? 1.3 : 1);
@@ -1396,6 +1418,7 @@ function plans0(s, unitId, opts = {}) {
     const o1 = A.wOutcome * outcomeScore(base, f, side, S, M), p1 = A.wPosition * positionScore(base, f, u0, u1, side, P, S, M) + A.wTraitPos * traitPosition(base, f, u0, u1, P, S),
       t1 = A.wThreat * threatOf(f, u1, side, P, areas, S, M) + A.wPressure * pressureOf(f, u1, P) + A.wPin * pinScore(base, f, u0, u1, side, P, S, M);
     let sc = o1 + p1 + t1 + A.wTeam * teamScore(base, f, u0, u1, S, P, actions[actions.length - 1]);
+    if (P.level >= 2 && !opts.noExtra) sc += extraTurnGain(base, f, unitId, opts, P);
     out.push({ actions, score: sc, state: f });
   };
   // reload first if the weapon needs it
@@ -1463,10 +1486,12 @@ function plans0(s, unitId, opts = {}) {
         continue;
       }
       // real rules, several times
-      const runs = [];
+      const runs = []; let xGot = 0, xVal = null;
       for (let i = 0; i < P.samples; i++) {
         const g = fork(f); E.setRng(seeded(hashStr(unitId + tid + i + pre.map(a => a.x + ',' + a.y).join())));
         const r = E.act(g, HOST, act); if (!r.ok) break;
+        // another turn won by this blow (Lu Bu, 2026-12-15): weigh it before the playout ends that turn too
+        if (P.level >= 2 && !opts.noExtra && gotExtraTurn(f, g, unitId)) { xGot++; if (xVal === null) { xVal = extraTurnGain(f, g, unitId, opts, P); E.setRng(seeded(hashStr(unitId + tid + i + 'x'))); } }
         finishPlayout(g, unitId); runs.push(g);
       }
       if (!runs.length) continue;
@@ -1482,7 +1507,8 @@ function plans0(s, unitId, opts = {}) {
       const scores = runs.map(g => { const u1 = E.unitById(g, unitId); return outcomeScore(base, g, side, S, M) + positionScore(base, g, u0, u1, side, P, S, M) + traitPosition(base, g, u0, u1, P, S) + threatOf(g, u1, side, P, areas, S, M) + pressureOf(g, u1, P) + pinScore(base, g, u0, u1, side, P, S, M) + fireGain(g); });
       const sup = P.level >= 2 ? (suppressValue(f, u, target) + followUpValue(f, u, target)) * [0, 0, 0.6, 0.85, 1, 1.1][P.level] : 0;
       const team = runs.reduce((t, g) => t + teamScore(base, g, u0, E.unitById(g, unitId), S, P, act), 0) / runs.length;
-      out.push({ actions: [...pre, act], score: scores.reduce((t, x) => t + x, 0) / scores.length + sup + team, state: runs[0] });
+      const xt = xGot ? xVal * xGot / runs.length : 0;
+      out.push({ actions: [...pre, act], score: scores.reduce((t, x) => t + x, 0) / scores.length + sup + team + xt, state: runs[0] });
     }
     // hold position (defensive stance)
     if (!u.round.attacked && !acf.forcedMarched && holdWorthIt(f, u)) {

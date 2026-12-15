@@ -387,7 +387,7 @@ function tickWorthAt(s, u) {
 /** Stacking passives (David, 2026-12-02: the AI should know them): the counters unit X's officer passive builds and what
  *  they are worth. { stacks: [{ counter, cur, max, perStack, hold, kill }] } — perStack: budget points of one stack over
  *  the units it reaches now; hold: the stack is lost if X moves this turn (worth of the stacks kept plus the next one);
- *  kill: a kill adds a stack (worth of one more). */
+ *  kill: a kill adds a stack (worth of one more); win: a won attack or defense adds one. */
 export function counterStakes(s, X) {
   const sp = specsOf(s, X)?.passive; if (!sp || !sp.mods) return [];
   const trig = sp.triggers || [], out = [];
@@ -401,8 +401,9 @@ export function counterStakes(s, X) {
       perStack += w * (Number(m.value) || 0) * n;
     }
     const hold = trig.some(t => (t.on === 'turnEnd' || t.on === 'roundEnd') && (t.do || []).some(st => st.if && st.if.moved && flat(st.then).some(x => x.counter === c && x.set === 0)));
-    const kill = trig.some(t => (t.on === 'kill' || t.on === 'defendKill') && flat(t.do).some(x => x.counter === c && (x.add || 1) > 0));
-    out.push({ counter: c, cur, max, perStack, hold: hold ? Math.min(cur + 1, max) * perStack : 0, kill: kill && cur < max ? perStack : 0 });
+    const gainOn = (evs) => trig.some(t => evs.includes(t.on) && flat(t.do).some(x => x.counter === c && (x.add || 1) > 0));
+    const kill = gainOn(['kill', 'defendKill']), won = gainOn(['win', 'attackWin', 'defendWin']); // 2026-12-15: stacks on won fights too
+    out.push({ counter: c, cur, max, perStack, hold: hold ? Math.min(cur + 1, max) * perStack : 0, kill: kill && cur < max ? perStack : 0, win: won && cur < max ? perStack : 0 });
   }
   return out;
 }
