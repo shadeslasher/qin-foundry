@@ -339,9 +339,25 @@ export function skillWorthAt(s, u) {
   for (const { entry: m, src } of reaching(s, u, 'mods')) {
     const w = AURA_W[m.stat]; if (!w) continue;
     const val = (Number(m.value) || 0) * perOf(src, m); if (!val) continue;
-    v += w * val * (m.if || m.vs ? 0.5 : 1);
+    v += w * val * condShare(s, u, src, m);
   }
   return v + tickWorthAt(s, u);
+}
+// Conditions that depend on where a unit stands or what it does this turn (David, 2026-12-16: the AI never sought the river
+// bank for Sun Quan or the pass for Zhang Fei, because every conditional bonus counted half wherever it stood). These are
+// checked on the square being weighed; conditions on the unit itself (type, officer...) are checked too; anything else
+// (fights, history, the enemy faced: "vs") still counts half.
+const POS_KEYS = new Set(['onTerrain', 'nextToTerrain', 'impassableAdjacent', 'enemyAdjacent', 'noEnemyAdjacent', 'allyAdjacent', 'allyWithin',
+  'nearWater', 'holding', 'surroundedOrEngaged', 'adjacentToSource', 'allyAdjacentWhere']);
+const STATIC_KEYS = new Set(['category', 'melee', 'officer', 'trait', 'officerType', 'levy']);
+function condShare(s, u, src, m) {
+  if (!m.if) return m.vs ? 0.5 : 1;
+  const keys = Object.keys(m.if), pos = {}, rest = {}; let other = false;
+  for (const k of keys) { if (POS_KEYS.has(k) || STATIC_KEYS.has(k)) pos[k] = m.if[k]; else { rest[k] = m.if[k]; other = true; } }
+  if (!Object.keys(pos).length) return 0.5;
+  let met; try { met = matches(s, pos, u, { src, self: src }); } catch { return 0.5; }
+  const base = other || m.vs ? 0.5 : 1;
+  return met ? base : base * 0.1; // not met here: it may still be met later in the turn
 }
 // Each-round heals and morale (David, 2026-12-11: the AI didn't count them, so hurt or shaken units never stood where
 // they land). Passive triggers that fire every round or turn, valued by what they would actually give u now: men up to its
