@@ -11,7 +11,7 @@ export const STATS = ['attack', 'command', 'commandAtk', 'commandDef', 'meleeDef
   // 2026-11-09: raise the morale its battlefield active needs (above the usual 75)
   'skillMinUp'];
 export const FLAGS = ['noSurrender', 'noRout', 'cantBeSurrounded', 'noRearAgainst', 'noChargeAgainst',
-  'ignoreLowMorale', 'ignoreStrength', 'noCounterDamage', 'noStrikeBack', 'revealHidden', 'revealTactics', 'ignoreTerrainCost',
+  'ignoreLowMorale', 'ignoreStrength', 'noCounterDamage', 'noStrikeBack', 'revealHidden', 'revealTactics', 'ignoreTerrainCost', 'noTerrainPenalty',
   'splash', 'reroll', 'untargetable',
   // v3
   'asRanged', 'asRear', 'asCharge', 'noTileDefense', 'ignoreDefensiveTraits', 'passThroughEnemies', 'crossWater', 'stopOn',
@@ -145,7 +145,7 @@ export function validateSpec(spec, kind) {
     const name = String(f.flag || '').split(':')[0];
     if (!FLAGS.includes(name)) bad(p + '.flag', 'unknown flag "' + f.flag + '"');
     if (['revealHidden', 'revealTactics', 'splash', 'asRanged', 'routLossNear', 'gateRange'].includes(name) && !isNum(Number(String(f.flag).split(':')[1]))) bad(p + '.flag', name + ':N needs a number');
-    if (name === 'ignoreTerrainCost' || name === 'stopOn') for (const t of String(f.flag).split(':')[1]?.split(',') || []) if (!TERRAINS.includes(t) && t !== 'all') bad(p + '.flag', 'unknown terrain "' + t + '"');
+    if (name === 'ignoreTerrainCost' || name === 'stopOn' || name === 'noTerrainPenalty') for (const t of String(f.flag).split(':')[1]?.split(',') || []) if (!TERRAINS.includes(t) && t !== 'all') bad(p + '.flag', 'unknown terrain "' + t + '"');
     for (const k of Object.keys(f)) if (!['flag', 'who', 'if', 'limit'].includes(k)) bad(p + '.' + k, 'unknown FLAG key');
     if (!inBuff) who(p + '.who', f.who, false);
     filter(p + '.if', f.if, COND_KEYS);

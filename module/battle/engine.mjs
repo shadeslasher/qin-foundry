@@ -1410,7 +1410,8 @@ function buildRoll(s, unit, role, ctx) {
     }
     if (role === 'defender' && !SK.flag(s, ctx.attacker, 'noTileDefense')) {
       const def = ctx.ranged ? tr.rangedDef : tr.meleeDef;
-      if (def) parts.push(['Terrain (' + where + '): ' + (ctx.ranged ? 'ranged' : 'melee') + ' defense', def]);
+      if (def < 0 && SK.penaltyWaived(s, unit, unit.x, unit.y)) { /* Zhou Yu: no ford penalty (2026-12-16) */ }
+      else if (def) parts.push(['Terrain (' + where + '): ' + (ctx.ranged ? 'ranged' : 'melee') + ' defense', def]);
       const ar = tileRules(s, other.x, other.y);
       if (tr.campDef && !(ar && ar.camp)) parts.push(['Camp defences (attacked from outside)', tr.campDef]);
     }

@@ -27,5 +27,20 @@ test('a river-bank bonus is worth more to a unit next to the river than away fro
 test('a holding-still bonus counts when the unit holds', () => {
   const { s, ids } = setup(HOLD); const u = R.unitById(s, ids[1]);
   const moving = SK.skillWorthAt(s, u); u.round.holding = true; const held = SK.skillWorthAt(s, u);
-  assert.ok(held > moving * 5, `held ${held} vs moving ${moving}`);
+  assert.ok(held > moving * 2, `held ${held} vs moving ${moving}`);
+  // rework (same day): holding for a defense bonus counts in full only where an enemy can reach the unit next turn
+  const e = R.unitById(s, ids[2]); e.x = 6; e.y = 4; const threatened = SK.skillWorthAt(s, u);
+  assert.ok(threatened > held * 2, `threatened ${threatened} vs quiet ${held}`);
+});
+test('a square inside a ford is not the river bank (its defense penalty)', () => {
+  const { s, ids } = setup(RIVER); s.map.tiles['5,4'] = { terrain: 'ford' }; const u = R.unitById(s, ids[1]);
+  u.x = 5; u.y = 3; const bank = SK.skillWorthAt(s, u); u.y = 4; const inFord = SK.skillWorthAt(s, u);
+  assert.ok(bank > inFord * 5, `bank ${bank} vs ford ${inFord}`);
+});
+test('noTerrainPenalty: Zhou Yu\'s allies in a ford keep their defense (David, 2026-12-16)', () => {
+  const P = { flags: [{ flag: 'noTerrainPenalty:ford', who: { side: 'allies', range: 4, self: true } }] };
+  const { s, ids } = setup(P); s.map.tiles['4,4'] = { terrain: 'ford' }; const u = R.unitById(s, ids[1]);
+  assert.strictEqual(SK.penaltyWaived(s, u, 4, 4), true);
+  const plain = setup({ mods: [] }); plain.s.map.tiles['4,4'] = { terrain: 'ford' };
+  assert.strictEqual(SK.penaltyWaived(plain.s, R.unitById(plain.s, plain.ids[1]), 4, 4), false);
 });

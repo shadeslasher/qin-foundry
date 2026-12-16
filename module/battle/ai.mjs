@@ -605,6 +605,10 @@ function reinforceThreatened(s, side, pts, jobs, why) {
 export function groundValue(s, u, x, y) {
   const r = E.tileRules(s, x, y); if (!r) return 0;
   const t = E.typeOf(s, u), ranged = t.weapon === 'ranged';
+  if ((r.meleeDef < 0 || r.rangedDef < 0) && SK.penaltyWaived(s, u, x, y)) return groundValue0({ ...r, meleeDef: Math.max(0, r.meleeDef || 0), rangedDef: Math.max(0, r.rangedDef || 0) }, ranged);
+  return groundValue0(r, ranged);
+}
+function groundValue0(r, ranged) {
   let v = ranged
     ? 0.6 * r.rangedDef + 0.25 * r.meleeDef + 0.7 * r.range + 0.5 * r.atk + (r.high ? 0.4 : 0) + (r.hides ? 0.4 : 0)
     : 0.6 * r.meleeDef + 0.3 * r.rangedDef + (r.high ? 0.3 : 0) + 0.3 * r.downhill + (r.noSurround ? 0.3 : 0);
