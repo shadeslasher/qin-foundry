@@ -127,12 +127,13 @@ export const SIGNATURE_SLOTS = {
   battleActive: { label: "Battle Active", battle: true },
 };
 
-/** Extra in-person actives a character's tier allows (David, 2026-10-26): Tier 2 one, Tier 1 two, Tier 0 three. */
+/** Extra in-person actives a character's tier allows (David, 2026-10-26): Tier 0 three, Tier 1 two, Tiers 2-4 one, Tier 5
+ *  none. Officer tiers renumbered 0-5 (David, 2026-12-16): old 2 High / 2 Mid / 2 Low / 3 are now 2 / 3 / 4 / 5. */
 export function extraActivesForTier(tier) {
   const t = String(tier ?? "").trim();
   if (/^0/.test(t)) return 3;
   if (/^1/.test(t)) return 2;
-  if (/^2/.test(t)) return 1;
+  if (/^[234]/.test(t)) return 1;
   return 0;
 }
 

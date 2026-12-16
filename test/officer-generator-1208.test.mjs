@@ -14,18 +14,18 @@ test("names are surname + given name and avoid taken ones", () => {
   let j = 0; const seq = [0, 0, 0, 0.5, 0.3, 0.2]; assert.notEqual(G.randomName("male", () => seq[j++ % seq.length], new Set(["Zhang Bo"])), "Zhang Bo");
 });
 test("female text swaps pronouns", () => assert.equal(G.genderize("He gets +1. His unit and him himself.", "female"), "She gets +1. Her unit and her herself."));
-const pool = { skills: ["passive", "battlePassive", "battleActive"].flatMap(slot => [{ type: "Vanguard", tier: "2 Mid", slot, name: slot + "1", text: "x" }, { type: "Vanguard", tier: "3", slot, name: slot + "3", text: "x" }])
-  .concat([{ type: "Vanguard", tier: "2 Mid", slot: "active", name: "A" }, { type: "Vanguard", tier: "2 Mid", slot: "active", name: "B" }, { type: "Vanguard", tier: "3", slot: "active", name: "A" }]) };
-test("Tier 2 gets a second, different active; Tier 3 doesn't", () => {
-  const s2 = G.pickSkills(pool, "Vanguard", "2 Mid", () => 0);
+const pool = { skills: ["passive", "battlePassive", "battleActive"].flatMap(slot => [{ type: "Vanguard", tier: "3", slot, name: slot + "1", text: "x" }, { type: "Vanguard", tier: "5", slot, name: slot + "3", text: "x" }])
+  .concat([{ type: "Vanguard", tier: "3", slot: "active", name: "A" }, { type: "Vanguard", tier: "3", slot: "active", name: "B" }, { type: "Vanguard", tier: "5", slot: "active", name: "A" }]) };
+test("Tiers 2-4 get a second, different active; Tier 5 doesn't (tiers renumbered 2026-12-16)", () => {
+  const s2 = G.pickSkills(pool, "Vanguard", "3", () => 0);
   assert.deepEqual(s2.map(s => s.slot), ["passive", "active", "active2", "battlePassive", "battleActive"]);
   assert.notEqual(s2[1].name, s2[2].name);
-  assert.deepEqual(G.pickSkills(pool, "Vanguard", "3", () => 0).map(s => s.slot), ["passive", "active", "battlePassive", "battleActive"]);
+  assert.deepEqual(G.pickSkills(pool, "Vanguard", "5", () => 0).map(s => s.slot), ["passive", "active", "battlePassive", "battleActive"]);
 });
 test("built from a donor without his story or unique skills", () => {
-  const donor = { name: "Old Hand", img: "x.webp", system: { details: { tier: "2 Mid", characterType: "Vanguard", title: "Old" }, skills: { daoshu: { value: 4, spec: "his father's way" } }, offices: [{ title: "x" }], biography: "bio", chi: { value: 9 } },
+  const donor = { name: "Old Hand", img: "x.webp", system: { details: { tier: "3", characterType: "Vanguard", title: "Old" }, skills: { daoshu: { value: 4, spec: "his father's way" } }, offices: [{ title: "x" }], biography: "bio", chi: { value: 9 } },
     items: [{ _id: "1", type: "signature", name: "Mine" }, { _id: "2", type: "tao", name: "Tao", system: {} }, { _id: "3", type: "weapon", name: "Dao", system: {} }], prototypeToken: { name: "Old Hand", texture: { src: "x.webp" } } };
-  const a = G.actorFromDonor(donor, { name: "Zhang Bo", type: "Vanguard", tier: "2 Mid", gender: "male", token: "t.webp", full: "f.webp", skills: [{ key: "k", slot: "battlePassive", name: "S", text: "His unit.", spec: {} }] });
+  const a = G.actorFromDonor(donor, { name: "Zhang Bo", type: "Vanguard", tier: "3", gender: "male", token: "t.webp", full: "f.webp", skills: [{ key: "k", slot: "battlePassive", name: "S", text: "His unit.", spec: {} }] });
   assert.equal(a.name, "Zhang Bo"); assert.equal(a.system.skills.daoshu.value, 4); assert.equal(a.system.skills.daoshu.spec, "");
   assert.deepEqual(a.system.offices, []); assert.equal(a.system.biography, ""); assert.equal(a.system.details.title, "");
   assert.deepEqual(a.items.map(i => i.type), ["tao", "weapon", "signature"]);

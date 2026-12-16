@@ -21,7 +21,7 @@ export function factionOf(path) {
   if (p.length < 2) return { faction: minor ? "Minor characters" : "Unsorted", group: "", minor };
   return { faction: p[1], group: p[2] ?? "", minor };
 }
-/** The number at the start of a tier text ("2 High" → 2), or null. */
+/** The number at the start of a tier text ("0 Lu Bu" → 0), or null. */
 export const tierNum = (t) => { const m = /^\s*(\d)/.exec(String(t ?? "")); return m ? Number(m[1]) : null; };
 
 /** Does an officer match the filters? (pure; exported for tests) */
@@ -233,7 +233,7 @@ export class OfficerCodex extends (globalThis.foundry?.applications?.api?.Applic
       <div class="qin-cx-bar">
         <label class="qin-cx-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" name="q" value="${esc(st.q)}" placeholder="Search officers by name"></label>
         ${chips}
-        <select name="tier"><option value="">Any tier</option>${[0, 1, 2, 3].map(t => `<option value="${t}" ${String(st.tier) === String(t) ? "selected" : ""}>Tier ${t}</option>`).join("")}</select>
+        <select name="tier"><option value="">Any tier</option>${[0, 1, 2, 3, 4, 5].map(t => `<option value="${t}" ${String(st.tier) === String(t) ? "selected" : ""}>Tier ${t}</option>`).join("")}</select>
         ${gm ? `<span class="qin-cx-view"><a data-action="viewAs" data-as="gm" class="${asPlayer ? "" : "on"}">GM</a><a data-action="viewAs" data-as="player" class="${asPlayer ? "on" : ""}" data-tooltip="See the window as the players do: only the officers you've shown">Player</a></span>` : ""}
       </div>
       <div class="qin-cx-body">

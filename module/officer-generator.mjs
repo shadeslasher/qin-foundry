@@ -9,7 +9,7 @@ import { SYSTEM_ID } from "./config.mjs";
 export const GEN_BASE = "assets/generic-officers";
 export const GEN_FOLDER = "Custom Officers";
 export const GEN_TYPES = ["Strategist", "Vanguard", "Sentinel", "Champion", "Commander"];
-export const GEN_TIERS = ["3", "2 Low", "2 Mid", "2 High"];
+export const GEN_TIERS = ["5", "4", "3", "2"]; // officer tiers renumbered 0-5 (2026-12-16): old 3 / 2 Low / 2 Mid / 2 High
 export const BATTLE_STYLES = ["Rash", "Glory-seeking", "Cautious", "Steadfast", "Cunning", "Protective"];
 const PACK_ID = "qin-3k-characters.characters";
 const KEEP_ITEMS = new Set(["tao", "technique", "weapon", "armor", "gear", "skill"]);
@@ -53,7 +53,7 @@ export function genderize(text, gender) {
   return String(text).replace(/\b(He|he|His|his|him|Him|himself)\b/g, (w) => ({ He: "She", he: "she", His: "Her", his: "her", him: "her", Him: "Her", himself: "herself" }[w]));
 }
 
-/** Pick unique skills from the pool for a type and tier: passive, active (+ a different Active II at Tier 2), battle passive and active (pure). */
+/** Pick unique skills from the pool for a type and tier: passive, active (+ a different Active II at Tiers 2-4), battle passive and active (pure). */
 export function pickSkills(pool, type, tier, rnd = Math.random) {
   const list = (pool?.skills ?? []).filter(s => s.type === type && s.tier === tier);
   const of = (slot) => list.filter(s => s.slot === slot);
@@ -61,7 +61,7 @@ export function pickSkills(pool, type, tier, rnd = Math.random) {
   const one = (slot, as = slot, not = null) => { const c = of(slot).filter(s => s.name !== not); if (c.length) { const s = pick(c, rnd); out.push({ ...s, slot: as }); return s; } return null; };
   one("passive");
   const a = one("active");
-  if (/^2/.test(tier)) one("active", "active2", a?.name);
+  if (/^[234]/.test(String(tier))) one("active", "active2", a?.name);
   one("battlePassive");
   one("battleActive");
   return out;
@@ -159,7 +159,7 @@ const Gen = {
     if (!show) return;
     const d = document.getElementById("qin-dock")?.getBoundingClientRect(); if (d?.width && !this.moved) this.el.style.left = `${Math.round(d.right + 12)}px`;
     if (!(await load())) { this.el.innerHTML = `<div class="hd"><i class="fa-solid fa-user-plus"></i> Generic officer<span class="x"><i class="fa-solid fa-xmark"></i></span></div><div class="none">The portrait art isn't installed (${GEN_BASE}/manifest.json).</div>`; this.el.querySelector(".x").onclick = () => this.toggle(false); return; }
-    this.st ??= this.fresh({ gender: "male", type: "Vanguard", tier: "2 Mid" });
+    this.st ??= this.fresh({ gender: "male", type: "Vanguard", tier: "3" });
     this.render();
   },
   open: () => Gen.el?.style.display === "flex",

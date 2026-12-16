@@ -687,7 +687,7 @@ function drawSkillReady(c, kind, offTex, w, h, T, pad) {
 const LASTING = { "None Can Stand Before Him": "fire",   // Lu Bu: a fiery aura round his unit
   "Might That Shakes the Realm": "jade" };               // Guan Yu: the same in green (David, 2026-11-12)
 // Every other officer whose battlefield active buffs his own unit (David, 2026-11-12): Tier 0-1 get the flame aura in their
-// officer type's colour, Tier 2 High a glowing border outside the frame with motes rising from it, everyone else the border.
+// officer type's colour, Tier 2 (was 2 High) a glowing border outside the frame with motes rising from it, everyone else the border.
 const TYPE_LOOK = { Vanguard: "fire", Champion: "jade", Commander: "gold", Strategist: "azure", Sentinel: "violet" };
 const TYPE_HEX = { Vanguard: 0xee6a5e, Champion: 0x5fcf8c, Commander: 0xe8c04a, Strategist: 0x6fa8ee, Sentinel: 0xb48ae8 };
 function lastingLook(eff) {
@@ -757,7 +757,7 @@ function drawFireAura(c, w, h, T, pad, look = "fire") {
 }
 
 /** A self-buff border for officers below Tier 1 (David, 2026-11-12): a glowing ring in the officer type's colour drawn
- *  just outside the stand's frame, with a dark gap, so the frame's side colour stays clear; it pulses slowly. Tier 2 High
+ *  just outside the stand's frame, with a dark gap, so the frame's side colour stays clear; it pulses slowly. Tier 2 (was 2 High)
  *  officers also get motes rising from it. */
 function drawGlowBorder(c, w, h, T, pad, col, high) {
   const Blur = PIXI.BlurFilter ?? PIXI.filters?.BlurFilter, ADD = PIXI.BLEND_MODES.ADD, o = T * 0.075;
