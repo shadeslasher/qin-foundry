@@ -1078,7 +1078,7 @@ export function teamPlan(s, side, jobs = new Map(), protect = new Set(), hunt = 
     const done = free.filter(u => u.round && u.round.activated && u.round.attacked && u.round.attackedId === e.id).length;
     if (can.length + done < 2) continue;
     can.sort((a, b) => b.dmg - a.dmg);
-    if (can[0].dmg >= e.men && !done) continue; // one unit breaks it alone: no need to combine
+    if (can.length && can[0].dmg >= e.men && !done) continue; // one unit breaks it alone: no need to combine (can may be empty when partners already struck: 2026-12-17 crash fix)
     const team = can.slice(0, maxN - done);
     if (!team.length) continue;
     const dmg = team.reduce((t, m) => t + m.dmg, 0);
