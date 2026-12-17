@@ -339,42 +339,9 @@ export function skillWorthAt(s, u) {
   for (const { entry: m, src } of reaching(s, u, 'mods')) {
     const w = AURA_W[m.stat]; if (!w) continue;
     const val = (Number(m.value) || 0) * perOf(src, m); if (!val) continue;
-    v += w * val * condShare(s, u, src, m);
+    v += w * val * (m.if || m.vs ? 0.5 : 1); // David, 2026-12-17: back to the flat half after the 0.251-0.252 square-by-square trials gave no gain
   }
   return v + tickWorthAt(s, u);
-}
-// Conditions that depend on where a unit stands or what it does this turn (David, 2026-12-16): checked on the square being
-// weighed, so units seek the river bank for Sun Quan or the pass for Zhang Fei. Reworked the same day after 0.251.0 made
-// armies hold and line banks for nothing: a defensive bonus counts only as far as the square is likely to be attacked, and
-// a square inside a ford (defense penalty) is not "the bank". Conditions on the unit itself (type, officer...) are checked
-// too; anything else (fights, history, the enemy faced: "vs") still counts half.
-const POS_KEYS = new Set(['onTerrain', 'nextToTerrain', 'impassableAdjacent', 'enemyAdjacent', 'noEnemyAdjacent', 'allyAdjacent', 'allyWithin',
-  'nearWater', 'holding', 'surroundedOrEngaged', 'adjacentToSource', 'allyAdjacentWhere']);
-const STATIC_KEYS = new Set(['category', 'melee', 'officer', 'trait', 'officerType', 'levy']);
-const DEF_STATS = new Set(['meleeDef', 'rangedDef', 'commandDef', 'damageTaken', 'armor']);
-/** Can an enemy reach unit u (where it stands) on its next turn? 1 if so, less the farther the nearest threat. */
-function threatAt(s, u) {
-  let best = 0;
-  for (const e of s.units) {
-    if (!E.alive(e) || ally(e, u) || e.side === u.side) continue;
-    const t = E.typeOf(s, e); if (!t) continue;
-    const reach = (Number(t.move) || 3) + (Number(t.rangeMax) || 1) + 1, d = E.manhattan(e, u);
-    if (d <= reach) return 1;
-    if (d <= reach + 3) best = Math.max(best, 0.4);
-  }
-  return best || 0.1;
-}
-function condShare(s, u, src, m) {
-  const def = DEF_STATS.has(m.stat);
-  if (!m.if) return (m.vs ? 0.5 : 1);
-  const keys = Object.keys(m.if), pos = {}; let other = false;
-  for (const k of keys) { if (POS_KEYS.has(k) || STATIC_KEYS.has(k)) pos[k] = m.if[k]; else other = true; }
-  if (!Object.keys(pos).length) return 0.5;
-  let met; try { met = matches(s, pos, u, { src, self: src }); } catch { return 0.5; }
-  if (met && pos.nextToTerrain) { const r = E.tileRules(s, u.x, u.y); if (r && (r.meleeDef < 0 || r.rangedDef < 0) && !penaltyWaived(s, u, u.x, u.y)) met = false; }
-  const base = other || m.vs ? 0.5 : 1;
-  if (!met) return base * 0.1; // not met here: it may still be met later in the turn
-  return def || pos.holding ? base * threatAt(s, u) : base;
 }
 /** Zhou Yu (David, 2026-12-16): units with noTerrainPenalty:<terrains> ignore those squares' defense penalties (fords). */
 export function penaltyWaived(s, u, x, y) {

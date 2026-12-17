@@ -1,5 +1,5 @@
-// Conditional bonuses that depend on the square (David, 2026-12-16): the AI weighs them where the unit would stand, so
-// units seek the river bank for Sun Quan's passive instead of counting it at half everywhere.
+// Conditional bonuses (David, 2026-12-17): the square-by-square weighing of 0.251-0.252 was reverted to the flat half;
+// Zhou Yu's noTerrainPenalty flag stays.
 import test from 'node:test';
 import assert from 'node:assert';
 import * as R from '../module/battle/engine.mjs';
@@ -19,23 +19,10 @@ function setup(passive) {
   must(R.act(s, HOST, { type: 'startBattle' }));
   return { s, ids };
 }
-test('a river-bank bonus is worth more to a unit next to the river than away from it', () => {
+test('conditional bonuses count a flat half wherever the unit stands (David, 2026-12-17: back to the original weighing)', () => {
   const { s, ids } = setup(RIVER); const u = R.unitById(s, ids[1]);
   const away = SK.skillWorthAt(s, u); u.x = 5; const bank = SK.skillWorthAt(s, u);
-  assert.ok(bank > away * 5, `bank ${bank} vs away ${away}`);
-});
-test('a holding-still bonus counts when the unit holds', () => {
-  const { s, ids } = setup(HOLD); const u = R.unitById(s, ids[1]);
-  const moving = SK.skillWorthAt(s, u); u.round.holding = true; const held = SK.skillWorthAt(s, u);
-  assert.ok(held > moving * 2, `held ${held} vs moving ${moving}`);
-  // rework (same day): holding for a defense bonus counts in full only where an enemy can reach the unit next turn
-  const e = R.unitById(s, ids[2]); e.x = 6; e.y = 4; const threatened = SK.skillWorthAt(s, u);
-  assert.ok(threatened > held * 2, `threatened ${threatened} vs quiet ${held}`);
-});
-test('a square inside a ford is not the river bank (its defense penalty)', () => {
-  const { s, ids } = setup(RIVER); s.map.tiles['5,4'] = { terrain: 'ford' }; const u = R.unitById(s, ids[1]);
-  u.x = 5; u.y = 3; const bank = SK.skillWorthAt(s, u); u.y = 4; const inFord = SK.skillWorthAt(s, u);
-  assert.ok(bank > inFord * 5, `bank ${bank} vs ford ${inFord}`);
+  assert.strictEqual(bank, away); assert.strictEqual(away, 1.5 * 2 * 0.5);
 });
 test('noTerrainPenalty: Zhou Yu\'s allies in a ford keep their defense (David, 2026-12-16)', () => {
   const P = { flags: [{ flag: 'noTerrainPenalty:ford', who: { side: 'allies', range: 4, self: true } }] };
