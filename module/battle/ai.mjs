@@ -81,6 +81,7 @@ export function profile(aow) {
     naive: l <= 1,                          // judges attacks by raw numbers only
     samples: [1, 1, 4, 6, 10, 14][l],       // rule playouts per candidate attack
     noise: [0.55, 0.4, 0.25, 0.15, 0.07, 0.03][l],
+    attackNoise: [0.8, 0.6, 0.45, 0, 0, 0][l], // extra on attacks: poor tacticians misjudge fights (2026-12-17)
     threatW: [0.1, 0.35, 0.6, 0.85, 1, 1][l],
     replies: l >= 4 ? (l >= 5 ? 6 : 4) : 0, // best candidates re-checked against a played-out enemy reply
     delay: l >= 3,                          // officers may Hold (act later) to react
@@ -1581,6 +1582,9 @@ function plans0(s, unitId, opts = {}) {
   // noise: lower levels choose less precisely
   const scale = 0.08 * worth(base, u0);
   for (const c of out) { const n = Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand()); c.score += n * P.noise * scale; }
+  // poor tacticians misjudge fights (David, 2026-12-17: low levels shouldn't always dodge strong defenders): levels 0-2 put
+  // extra noise on each attack, so with several targets in reach they often take a worse one rather than walking away
+  if (P.attackNoise) for (const c of out) if (c.actions.some(x => x.type === 'attack')) { const n = Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand()); c.score += n * P.attackNoise * scale; }
   out.sort((a, b) => b.score - a.score);
   E.setRng(Math.random);
   return out.map(({ actions, score }) => ({ actions, score }));
