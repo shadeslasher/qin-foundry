@@ -1356,6 +1356,7 @@ const ON_ACTIVATE_SPREAD = {
   "Fight or Be Butchered": (token, touched, release) => tyrantsWhip(token, touched, release),
   "Lightning Campaign": (token, touched, release) => lightningCampaign(token, touched, release, 4),
   "Heaven-Sent Talent": (token, touched, release) => heavenSent(token, touched, release),
+  "Storm of Xiaoyao Ford": (token, touched, release) => stormOfXiaoyao(token, touched, release),
   // the unit he picked keeps its debuff until the wolves pounce on it (playHunt releases it; David, 2026-11-22)
   "The Wolf Bares His Fangs": (token) => (playSkillSounds("The Wolf Bares His Fangs"), wolfPack(token)),
   "The Hundred Thousand": (token, touched, release) => hundredThousand(token, touched, release),
@@ -2027,6 +2028,48 @@ function heavenSent(token, touched = [], release = () => {}) {
       }
       if (t < END) return true;
       if (!done && ally) release([ally.id]);
+      root.destroy({ children: true }); return false;
+    });
+  });
+}
+
+/* ------------------------------------------------------------ Zhang Liao (David, 2026-12-18; approved mockup v3) */
+
+/** Storm of Xiaoyao Ford: a white wind ring bursts around Zhang Liao and a gust three squares long, centred on his unit,
+ *  blows toward the nearest enemy; then each ally he chose gets a smaller ring and its own gust, one after the other.
+ *  BLFX Air Wind 2 Jump (ring, additive) and JB2A Gust of Wind (normal blend: its painted shading). Each unit's buff
+ *  sweep follows its ring. */
+function stormOfXiaoyao(token, touched = [], release = () => {}) {
+  const G = canvas.grid?.size ?? Math.min(token.w, token.h);
+  const al = (tk) => { const sd = tk?.actor?.system?.side; return sd === "ally" ? "player" : sd || null; };
+  const mine = al(token);
+  const foes = (canvas.tokens?.placeables ?? []).filter(tk => tk && !tk.destroyed && tk.visible && al(tk) && mine && al(tk) !== mine && al(tk) !== "neutral");
+  const toward = (tk) => { // radians toward the nearest enemy (straight ahead for its side when none is in sight)
+    const c = tk.center; let best = null, bd = Infinity;
+    for (const e of foes) { const d = Math.hypot(e.center.x - c.x, e.center.y - c.y); if (d < bd) { bd = d; best = e; } }
+    return best ? Math.atan2(best.center.y - c.y, best.center.x - c.x) : (mine === "enemy" ? Math.PI : 0);
+  };
+  const allies = touched.map(id => canvas.tokens?.get(id)).filter(u => u && !u.destroyed && u.id !== token.id);
+  const hits = [{ u: token, at: 0, ring: 2.875 * G }, ...allies.map((u, i) => ({ u, at: 0.65 + 0.15 * i, ring: 2.125 * G }))];
+  const RING_HOLD = 1.5, RING_FADE = 0.4, END = hits.at(-1).at + RING_HOLD + RING_FADE + 0.05;
+  return loadSheets(["zlRing", "zlGust"]).then(({ zlRing, zlGust }) => {
+    const root = new PIXI.Container(); topLayer().addChild(root);
+    for (const h of hits) {
+      h.ringSp = sheetSprite(zlRing, h.ring); if (h.ringSp) root.addChild(h.ringSp);
+      h.gustSp = sheetSprite(zlGust, 3 * G, { H: 0.7 * G }); if (h.gustSp) { h.gustSp.blendMode = PIXI.BLEND_MODES.NORMAL; root.addChild(h.gustSp); }
+      h.angle = toward(h.u); h.done = false;
+    }
+    return run((dt, t) => {
+      for (const h of hits) {
+        const q = t - h.at, u = h.u;
+        if (u.destroyed) { if (h.ringSp) h.ringSp.visible = false; if (h.gustSp) h.gustSp.visible = false; continue; }
+        if (!h.done && q >= 0) { h.done = true; release([u.id]); }
+        const c = u.center;
+        if (h.ringSp) { h.ringSp.position.set(c.x, c.y); showFrame(h.ringSp, q >= 0 && q < RING_HOLD + RING_FADE ? frameAt(zlRing, Math.min(q, (zlRing.frames.length - 1) / zlRing.fps)) : null, q > RING_HOLD ? Math.max(0, 1 - (q - RING_HOLD) / RING_FADE) : 1); }
+        if (h.gustSp) { h.gustSp.position.set(c.x, c.y); h.gustSp.rotation = h.angle; showFrame(h.gustSp, frameAt(zlGust, q - 0.15)); }
+      }
+      if (t < END) return true;
+      for (const h of hits) if (!h.done) release([h.u.id]);
       root.destroy({ children: true }); return false;
     });
   });

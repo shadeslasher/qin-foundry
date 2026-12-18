@@ -25,6 +25,9 @@ export const SHEETS = {
   ysBurst: ["yuanshao-burst.webp", 22, 200, 200, 15],
   ysDustRing: ["yuanshao-dustring.webp", 15, 200, 200, 15],
   ysDustPuff: ["yuanshao-dustpuff.webp", 18, 200, 200, 15],
+  // Zhang Liao: Storm of Xiaoyao Ford (BLFX Air Wind 2 Jump, white; JB2A Gust of Wind, white, very fast)
+  zlRing: ["zhangliao-ring.webp", 58, 240, 240, 30],
+  zlGust: ["zhangliao-gust.webp", 30, 480, 80, 30],
 };
 const cache = {};
 export function loadSheet(key) {
