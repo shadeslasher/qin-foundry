@@ -8,6 +8,11 @@ export function onRenderChatMessage(message, html) {
   const flags = message.flags?.qin;
   if (!flags?.kind) return;
   if (flags.kind === "effect") return onRenderEffectCard(message, html, flags);
+  // an enemy's remaining Breath of Life / health: only the GM sees it (David, 2026-12-17)
+  if (flags.kind === "damage" && flags.gmState && game.user.isGM && !html.querySelector?.(".qin-gm-state")) {
+    const total = html.querySelector?.(".qin-total");
+    if (total) { const d = document.createElement("div"); d.className = "qin-muted qin-gm-state"; d.textContent = `${flags.gmState} (only you see this)`; total.after(d); }
+  }
   html.querySelectorAll("[data-qin-action]").forEach((btn) => {
     const action = btn.dataset.qinAction;
     if (action === "applyDamage" && !game.user.isGM) { btn.remove(); return; }

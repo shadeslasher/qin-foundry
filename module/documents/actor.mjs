@@ -171,10 +171,13 @@ export class QinActor extends foundry.documents.Actor {
       if (shield.level >= 1 && !useSD) unused.push({ kind: "tao", text: `Invisible Shield ${shield.level}, Strong Defense: −${shield.level} (${shield.level} Chi)` });
       const sb = taoOf(this, "strengthenedBody");
       if (sb.level >= 4 && !(sys.hitReductions ?? []).length) unused.push({ kind: "tao", text: `Strengthened Body ${sb.level}, Hard Hide: −Metal ${sys.aspects.metal} (4 Chi)` });
+      // An enemy's remaining Breath of Life / health is the GM's to know (David, 2026-12-17): left off the card for anyone
+      // the target isn't played by; the GM's copy of the card shows it (chat.mjs)
+      const secret = !this.hasPlayerOwner;
       const content = await renderTemplate("templates/chat/damage.hbs", {
-        name: this.name, parts, final: dmg, lostLabel: this.isCharacter ? "Breath of Life lost" : `Damage taken (${lost} health lost)`, stateLine, unused,
+        name: this.name, parts, final: dmg, lostLabel: this.isCharacter ? "Breath of Life lost" : `Damage taken (${lost} health lost)`, stateLine: secret ? "" : stateLine, unused,
       });
-      await Chat().create({ speaker: { alias: "Damage" }, content, flags: { qin: { kind: "damage", target: this.uuid, damage: dmg } } });
+      await Chat().create({ speaker: { alias: "Damage" }, content, flags: { qin: { kind: "damage", target: this.uuid, damage: dmg, ...(secret && stateLine ? { gmState: stateLine } : {}) } } });
     }
     return text;
   }
