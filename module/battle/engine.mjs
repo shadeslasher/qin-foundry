@@ -57,6 +57,21 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
 const typeOf = (s, u) => s.library.unitTypes.find(t => t.id === u.typeId) || null;
 const officerOf = (s, u) => (u?.officerId ? s.library.officers.find(o => o.id === u.officerId) || null : null);
+// Retreat (David, 2026-12-18): AI units near breaking, with no officer close by, under an unskilled tactician may break
+// and run for their own map edge. Each side's edge is the one nearest where it deployed.
+const EDGES = ['W', 'E', 'N', 'S'];
+const edgeDist = (s, p, e) => (e === 'W' ? p.x : e === 'E' ? s.map.cols - 1 - p.x : e === 'N' ? p.y : s.map.rows - 1 - p.y);
+/** The map edge a side falls back to: away from the enemy, as the armies stood when the battle started (the nearest
+ *  edge when there's no enemy). */
+export function homeEdge(s, side) {
+  if (s.homeEdge?.[side]) return s.homeEdge[side];
+  const mid = (us) => ({ x: us.reduce((t, u) => t + u.x, 0) / us.length, y: us.reduce((t, u) => t + u.y, 0) / us.length });
+  const us = s.units.filter(u => u.side === side); if (!us.length) return 'W';
+  const them = s.units.filter(u => alliance(u.side) !== alliance(side)), c = mid(us);
+  if (them.length) { const o = mid(them), dx = c.x - o.x, dy = c.y - o.y; return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'W' : 'E') : (dy < 0 ? 'N' : 'S'); }
+  return EDGES.reduce((b, e) => edgeDist(s, c, e) < edgeDist(s, c, b) ? e : b, 'W');
+}
+export const toEdge = (s, u, p = u) => edgeDist(s, p, homeEdge(s, u.side));
 const unitById = (s, id) => s.units.find(u => u.id === id) || null;
 const alive = u => !!u && u.status === 'active'; // a unit deleted mid-battle may still be listed in the turn order (2026-11-24)
 const liveUnits = s => s.units.filter(alive);
@@ -1830,6 +1845,13 @@ function trackEndOfTurn(s, u) {
     if (al === 'player') st.playerEnded[objKey(c)] = rd;
     if (al === 'enemy') st.enemyEnded[objKey(c)] = rd;
   }
+  // a retreating unit that ends its turn on its own map edge leaves the battle: beaten for this battle, but it lives on
+  if (u.retreating && toEdge(s, u) === 0) {
+    u.status = 'escaped'; u.fled = true; delete u.retreating;
+    removeFromTurn(s, u.id);
+    log(s, u.name + ' flees the battlefield.', { type: 'fled', unit: u.id });
+    return;
+  }
   const mustEscape = (s.objectives?.victory ?? []).some(c => c.type === 'escape' && (c.unitIds ?? []).includes(u.id));
   if (mustEscape && (s.objectives?.extraction ?? []).includes(k)) {
     u.status = 'escaped';
@@ -2527,6 +2549,7 @@ const ACTIONS = {
     for (const u of s.units) u.facing = null; // no facing until a unit attacks or is attacked
     log(s, 'Battle begins. Tacticians, choose your tactics.');
     for (const u of s.units) { if (u.fx) { delete u.fx.checkpoints; delete u.fx.medUsed; } fx(u).checkpoints = Math.min(4, checkpointsPassed(u)); fx(u).startMen = u.men; } // checkpoints already passed before the battle don't cost morale
+    s.homeEdge = {}; for (const sd of SIDES) if (s.units.some(u => u.side === sd)) s.homeEdge[sd] = homeEdge(s, sd);
     s.objState = freshObjState(); s.outcome = null; s.objEval = null; s.aiSeen = null;
     s.introAt = Date.now(); // every client plays the tour of the conditions once
     checkOutcome(s); // the tracker starts with every condition open
@@ -2549,6 +2572,10 @@ const ACTIONS = {
     if (s.turn.phase === 'formations') s.turn.phase = 'start'; // saved before formations were removed
     if (s.turn.phase !== 'start') return err('Not at the start of a round');
     s.turn.phase = 'officer'; s.turn.decided = []; s.turn.held = [];
+    // retreating units rally when an officer of their side is within 3 squares or their morale is back to 40
+    for (const u of s.units) if (u.retreating && alive(u) && (u.morale >= 40 || s.units.some(o => o !== u && alive(o) && o.officerId && alliance(o.side) === alliance(u.side) && manhattan(o, u) <= 3))) {
+      delete u.retreating; log(s, u.name + ' rallies and stops retreating.', { type: 'rallied', unit: u.id });
+    }
     if (!s.skillsBegun) { s.skillsBegun = true; SK.onBattleStart(s); } // officers' battlefield skills
     SK.onRoundStart(s);
     settle(s);
@@ -2927,6 +2954,13 @@ const ACTIONS = {
     ac.step = 'reposition'; ac.reposition = { skirmish: true, outrider: true, tiles };
     log(s, u.name + ' may ride on: move up to ' + (trait(u, 'outrider') >= 2 ? 2 : 1) + ' more tile' + (trait(u, 'outrider') >= 2 ? 's' : '') + '.');
   },
+  retreat(s, actor, a) { // the AI's units only (players decide for their own)
+    const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
+    if (r.u.owner && r.u.owner !== 'host') return err("Players' units don't retreat on their own");
+    if (r.u.retreating) return err('Already retreating');
+    r.u.retreating = true;
+    log(s, r.u.name + ' breaks and retreats!', { type: 'retreat', unit: r.u.id });
+  },
   holdPosition(s, actor, a) {
     const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
     if (r.u.round.attacked || r.act.forcedMarched) return err('Too late to hold this turn');
@@ -2940,6 +2974,7 @@ const ACTIONS = {
     const r = activeUnit(s, actor, a.unitId); if (r.error) return r;
     const { u, act: ac } = r; const d = unitById(s, a.targetId);
     if (ac.forcedMarched) return err('A forced march replaces the attack');
+    if (u.retreating) return err('Retreating: it only runs');
     if (u.round.attacked) return err('Already attacked');
     if (fx(u).reload) return err('This unit must reload before it can attack again');
     { const why = ac.noAttack ? 'This unit can only move this turn' : d ? SK.cantAttackReason(s, u, d) : null; if (why) return err(why); }

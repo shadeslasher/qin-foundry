@@ -1638,6 +1638,9 @@ export function nextAction(s, unitId, opts = {}) {
   }
   // a battlefield skill waits for a choice (a free move or a free attack)
   if (SK.pendingChoice(s)) return skillAnswer(s, side);
+  // retreat (David, 2026-12-18): a retreating unit runs for its map edge; a near-broken one may break and start to
+  if (u.retreating) return retreatStep(s, u);
+  if (ac.step === 'move' && !u.round.moved && willRetreat(s, u)) return { type: 'retreat', unitId };
   // an officer's battlefield active: weighed at the start of the turn (before moving)
   if (!opts.noSkill && ac.step === 'move' && !u.round.moved && !u.round.skillUsed) { const sk = skillOption(s, unitId, opts, P); if (sk) return sk; }
   // an officer who goes his own way says so in the log, once a round, before he acts
@@ -1647,6 +1650,37 @@ export function nextAction(s, unitId, opts = {}) {
   }
   const list = plans(s, unitId, opts);
   return list.length ? list[0].actions[0] : { type: 'endTurn', unitId };
+}
+
+/**
+ * Retreat (David, 2026-12-18): an AI unit near breaking (under a quarter of its men, or morale 20 or less), with no
+ * officer of its side within 3 squares (its own officer included), under an unskilled tactician (the side's Art of War
+ * 0 / 1 / 2: 30 / 20 / 10% a turn; 3 and up never) may break and run for its own map edge. Players' units never do.
+ * Not when the side has to keep a square with it or the battle is decided by time it can buy (it only has to survive).
+ */
+export const RETREAT_CHANCE = [0.3, 0.2, 0.1, 0, 0, 0];
+export function willRetreat(s, u) {
+  if (!u || (u.owner && u.owner !== 'host') || u.retreating || u.officerId) return false;
+  const chance = RETREAT_CHANCE[sideLevel(s, u.side)] || 0; if (!chance) return false;
+  const low = u.men / mx(u) < 0.25 || Number(u.morale ?? 50) <= 20; if (!low) return false;
+  const al = E.alliance(u.side);
+  if (E.liveUnits(s).some(o => o.officerId && E.alliance(o.side) === al && E.manhattan(o, u) <= 3)) return false;
+  if (SK.flag && SK.flag(s, u, 'noSurrender')) return false; // those who never give up don't run either
+  return seeded(hashStr(u.id + ':retreat:' + (s.turn?.round ?? 0)))() < chance;
+}
+/** A retreating unit's turn: as far toward its edge as it can go (a forced march if that gets further), then it ends. */
+function retreatStep(s, u) {
+  const ac = s.turn.activation;
+  if (ac.step === 'move' && !u.round.moved) {
+    const { blue, red } = E.moveOptions(s, u) || {};
+    let best = null, bd = E.toEdge(s, u), bRed = false;
+    for (const [set, isRed] of [[blue, false], [red, true]]) for (const k of set ? set.keys() : []) {
+      const [x, y] = k.split(',').map(Number), d = E.toEdge(s, u, { x, y });
+      if (d < bd || (d === bd && best && bRed && !isRed)) { bd = d; best = { x, y }; bRed = isRed; }
+    }
+    if (best) return { type: 'moveTo', unitId: u.id, x: best.x, y: best.y };
+  }
+  return { type: 'endTurn', unitId: u.id };
 }
 
 /**

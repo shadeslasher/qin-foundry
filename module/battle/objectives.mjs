@@ -62,7 +62,8 @@ export function evaluateObjectives(cfg, units, st, { burnt = {}, fires = {} } = 
     switch (c.type) {
       case "routUnit": {
         const ids = c.unitIds ?? [];
-        r.n = ids.filter(id => routed(byId.get(id))).length; r.of = ids.length;
+        // a unit that fled the field (status escaped, not one of the Escape objective's) counts as routed (2026-12-18)
+        r.n = ids.filter(id => routed(byId.get(id)) || (byId.get(id)?.status === "escaped" && !escaped.has(id))).length; r.of = ids.length;
         r.done = ids.length > 0 && r.n === ids.length;
         r.failed = ids.some(id => escaped.has(id));
         break;
