@@ -2390,6 +2390,7 @@ const ACTIONS = {
     u.men = clamp(Number(u.men) || 0, 0, 999); u.morale = clamp(Number(u.morale) || 0, 0, 100);
     if (u.officerId === '') u.officerId = null;
     if (u.owner === '') u.owner = null;
+    SK.forgetOfficers(s); // it may have been given an officer
     settle(s);
   },
   removeUnit(s, actor, a) {

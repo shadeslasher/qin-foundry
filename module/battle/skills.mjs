@@ -249,9 +249,21 @@ function reaching(s, u, kind) {
   const out = reachingAll(s, u, kind);
   return out; // a catapult shot gets battlefield-skill effects like any attack (David, 2026-11-20); range bonuses don't reach it
 }
+// The units with an officer, in list order, per units list (speed-up 2026-12-18: reachingAll ran over every unit on each
+// stat look-up; only officers' units carry passives). A units list is replaced, not edited, when units are added or
+// removed (fork copies it, addUnit / removeUnit push to the live list: checked by its length); officerId is set when a
+// unit is placed and not changed in battle.
+const OFFS = new WeakMap();
+function officerUnits(s) {
+  const us = s.units; let c = OFFS.get(us);
+  if (!c || c.n !== us.length) { c = { n: us.length, list: us.filter(X => X.officerId) }; OFFS.set(us, c); }
+  return c.list;
+}
+/** Forget the cached officers' units (the GM edited a unit: it may have been given an officer). */
+export function forgetOfficers(s) { if (s && s.units) OFFS.delete(s.units); }
 function reachingAll(s, u, kind) {
   const out = [];
-  for (const X of s.units) {
+  for (const X of officerUnits(s)) {
     if (!X.officerId || !E.alive(X)) continue; // only officers' units carry passives (speed-up 2026-12-02: no list copy, same order)
     const sp = specsOf(s, X);
     const p = sp && sp.passive;

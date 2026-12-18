@@ -103,12 +103,21 @@ const cloneJ = (v) => {
   if (typeof v.toJSON === 'function') return JSON.parse(JSON.stringify(v));
   const o = {}, ks = Object.keys(v); for (let i = 0; i < ks.length; i++) { const k = ks[i], x = v[k]; if (x === undefined || typeof x === 'function') continue; o[k] = (x === null || typeof x !== 'object') ? ((typeof x === 'number' && !isFinite(x)) ? null : x) : cloneJ(x); } return o;
 };
+/** A unit's copy for a fork (speed-up 2026-12-18): as cloneJ, but its trait tiers are shared — the engine replaces that
+ *  object, never edits it (buffs that step a trait up live in fx). */
+const cloneUnit = (u) => {
+  if (!u || typeof u !== 'object') return cloneJ(u);
+  const o = {}, ks = Object.keys(u);
+  for (let i = 0; i < ks.length; i++) { const k = ks[i], x = u[k]; if (x === undefined || typeof x === 'function') continue;
+    o[k] = k === 'traitTiers' ? x : (x === null || typeof x !== 'object') ? ((typeof x === 'number' && !isFinite(x)) ? null : x) : cloneJ(x); }
+  return o;
+};
 /** A copy of the state for trying things out. The map and the library are shared (never changed by a turn). */
 export function fork(s) {
   const o = {};
   for (const k of Object.keys(s)) {
     if (k === '_inside') { o[k] = s[k]; continue; } // the engine's cache of the squares inside the city: depends only on the map
-    o[k] = (k === 'map' || k === 'library' || k === 'objectives' || k === 'log') ? s[k] : (s[k] && typeof s[k] === 'object' ? cloneJ(s[k]) : s[k]); // the log is replaced below, not copied
+    o[k] = (k === 'map' || k === 'library' || k === 'objectives' || k === 'log') ? s[k] : k === 'units' && Array.isArray(s[k]) ? s[k].map(cloneUnit) : (s[k] && typeof s[k] === 'object' ? cloneJ(s[k]) : s[k]); // the log is replaced below, not copied
   }
   o.log = [];
   return o;
