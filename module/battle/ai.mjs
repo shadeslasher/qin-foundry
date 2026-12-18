@@ -405,7 +405,7 @@ export function strategy(s0, side) {
   const keep = new Map(), take = new Map(), protect = new Set(), hunt = new Set(), why = [];
   const escapeTake = new Map(); // unitId -> extraction squares it heads for (ally side)
   const burn = []; // squares the side wants burnt (allies of the players with a Burn objective)
-  let aggr = 0;
+  let aggr = 0, waitWins = false; // waitWins: time is on this side's side (it only has to last, or get away)
   const left = (c) => Math.max(0, (Number(c.rounds) || 0) - done);
   const pairedHold = new Set((o.victory || []).filter(c => c.type === 'hold').map(c => c.id));
   const enemySide = al !== 'player'; // the AI is playing against the players' objectives
@@ -437,9 +437,10 @@ export function strategy(s0, side) {
     } else switch (c.type) {
       case 'seize': case 'burn': if (k) take.set(k, c.type); if (k && c.type === 'burn') burn.push(ptOf(k)); aggr += 0.2; break;
       case 'hold': if (k) keep.set(k, 'hold'); aggr -= 0.3; break;
-      case 'survive': aggr -= 0.5; why.push('play for time: survive'); break;
+      case 'survive': aggr -= 0.5; waitWins = true; why.push('play for time: survive'); break;
+      case 'routAll': aggr += 0.4; why.push('attack: every enemy unit must be routed'); break; // David, 2026-12-17: attack, don't stall
       case 'routUnit': for (const id of c.unitIds || []) hunt.add(id); break;
-      case 'escape': for (const id of c.unitIds || []) { protect.add(id); escapeTake.set(id, o.extraction || []); } break;
+      case 'escape': for (const id of c.unitIds || []) { protect.add(id); escapeTake.set(id, o.extraction || []); } waitWins = true; break;
     }
   }
   for (const c of o.defeat || []) {
@@ -449,7 +450,7 @@ export function strategy(s0, side) {
     if (enemySide) switch (c.type) {
       case 'unitRouted': for (const id of c.unitIds || []) hunt.add(id); aggr += 0.15; break;
       case 'tileSeized': if (k) take.set(k, 'seize'); break;
-      case 'turnLimit': aggr -= 0.5; why.push('defend: the opponent is racing the clock'); break;
+      case 'turnLimit': aggr -= 0.5; waitWins = true; why.push('defend: the opponent is racing the clock'); break;
     } else switch (c.type) {
       case 'unitRouted': for (const id of c.unitIds || []) protect.add(id); break;
       case 'tileSeized': if (k && !pairedHold.has(c.pair)) keep.set(k, 'defend'); aggr -= 0.2; break;
@@ -471,7 +472,19 @@ export function strategy(s0, side) {
     aggr -= Math.min(0.9, 0.35 + 0.4 * extra / Math.max(1, myP)) * (soon <= 3 ? 1 : 0.6);
     why.push('play for time: reinforcements in round ' + reinforceRound);
   }
-  if (foeP > 0 && myP > 0) aggr += Math.max(-0.15, Math.min(0.15, 0.2 * (myP / foeP - 1))); // a much bigger army leans in a little
+  if (foeP > 0 && myP > 0) {
+    // a much bigger army leans in a little; one well ahead presses to finish the battle (David, 2026-12-17: battles were
+    // stalling for rounds once one side was broken, its leftovers and the winners both holding back)
+    const lead = myP / foeP;
+    // (only when no objective holds it back: a square to keep, the opponent's clock, help on the way)
+    if (lead >= 1.4 && aggr >= 0 && !coming.length) { aggr = Math.max(aggr, Math.min(0.6, 0.4 + 0.2 * (lead - 1.4))); why.push('press: well ahead, finish them'); }
+    else aggr += Math.max(-0.15, Math.min(0.15, 0.2 * (lead - 1)));
+  }
+  // last stand (David, 2026-12-18): a side with no chance left — under a third of the enemy's strength, nothing to wait for
+  // (no clock on its side, nothing to escape with, no help coming) — stops falling back and sells itself dearly: every unit
+  // goes for the most damage it can still do
+  const lastStand = foeP > 0 && myP > 0 && myP / foeP < 0.35 && round >= 2 && !waitWins && !coming.length;
+  if (lastStand) { aggr = 1; why.push('last stand: no way to win, do as much damage as they can'); }
   // the other side's reinforcements, when their zone is shown on the map (David, 2026-11-11): strike before they come
   // while ahead, hold back when behind, and keep off the squares they will come in on
   const foeComing = (s.incoming || []).filter(r => r.side && E.alliance(r.side) !== al && r.shown && (r.round ?? Infinity) > round);
@@ -554,7 +567,7 @@ export function strategy(s0, side) {
   }
   if (doomed.size) why.push(doomed.size + ' unit' + (doomed.size === 1 ? '' : 's') + ' written off: buying time');
   if (team.why) why.push(...team.why);
-  return { posture, ...aw(side).posture[posture], aggr, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, search, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
+  return { posture, ...aw(side).posture[posture], aggr, lastStand, reinforceSquares, burn, siege, focus: team.focus, converge: team.converge, foeReinforce, ghosts, search, doomed, keep: [...keep.keys()].map(ptOf), take: [...take.keys()].map(ptOf), jobs, protect, hunt, reinforceRound, why };
 }
 
 /**
@@ -686,6 +699,7 @@ export function mind(s, u, S, P) {
   const line = P.level >= 2 ? (mo < 40 || hp < 0.35) : mo < 20;
   if (line && !st.has('steadfast') && !tiger && !(S.doomed && S.doomed.has(u.id))) { M.shaken = true; M.recover = P.level >= 2 ? 1 : 0.5; }
   if (tiger && P.level >= 2) { M.threat *= 0.7; M.close *= 1.2; }
+  if (S.lastStand) { M.shaken = false; M.recover = 0; M.threat *= 0.3; M.close = Math.max(M.close, 1.5); M.kill *= 1.3; } // nothing left to save: fight
   // dice for this round: mistakes (poor tacticians), disobedience (rash and glory-seeking officers)
   const r = seeded(hashStr(u.id + ':mind:' + (s.turn?.round ?? 0)));
   const r1 = r(), r2 = r(), r3 = r();
