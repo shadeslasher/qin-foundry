@@ -1933,8 +1933,8 @@ function processFear(s) {
 
 /**
  * Surrounding (David, 2026-10-27): every side of the unit is an enemy unit or ground it couldn't step onto
- * (river, cliffs, walls from the ground, a locked gate...), with at least one enemy unit. Allied units and the
- * map edge break the ring. Stalwart units and units on forts, command tents or town halls can't be surrounded.
+ * (river, cliffs, walls from the ground, a locked gate...) or the map edge, with at least one enemy unit. Allied units
+ * break the ring. Stalwart units and units on forts, command tents or town halls can't be surrounded.
  * Returns { surrounded, enemies, blocked }.
  */
 function surroundInfo(s, u) {
@@ -1945,7 +1945,7 @@ function surroundInfo(s, u) {
   let enemies = 0, blocked = 0;
   for (const [dx, dy] of ORTHO) {
     const nx = u.x + dx, ny = u.y + dy;
-    if (!inBounds(s, nx, ny)) return none;                 // the map edge never closes a ring
+    if (!inBounds(s, nx, ny)) { blocked++; continue; }    // the map edge closes a side, like impassable ground (David, 2026-12-23; it never did before)
     const o = unitAt(s, nx, ny);
     if (o) { if (hostile(o, u)) { enemies++; continue; } return none; } // an ally next to it keeps the ring open
     if (terrainStep(s, u, u.x, u.y, nx, ny)) return none;  // open ground

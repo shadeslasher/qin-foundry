@@ -212,7 +212,7 @@ test('Surrounded by Fear: no surrender or morale loss; free attacks until an att
   assert.strictEqual(R.unitById(s, ring[0].id).status, 'defeated', 'it struck until one attacker fell');
 });
 
-test('surrounded: impassable sides count, 10 less morale each; allies and the map edge break the ring', () => {
+test('surrounded: impassable sides and the map edge count, 10 less morale each; allies break the ring', () => {
   const s = setup();
   s.library.unitTypes.push(unitType('p'), unitType('e'));
   const p = add(s, { typeId: 'p', side: 'player', owner: 'p1', x: 5, y: 5, morale: 100 });
@@ -235,11 +235,14 @@ test('surrounded: impassable sides count, 10 less morale each; allies and the ma
   add(s, { typeId: 'p', side: 'player', owner: 'p1', x: 4, y: 5 });
   R.settle(s);
   assert.ok(!P.surrounded, 'an allied unit next to it breaks the ring');
-  // the map edge never closes a ring
-  const q = add(s, { typeId: 'p', side: 'player', owner: 'p1', x: 0, y: 8 });
-  for (const [x, y] of [[1, 8], [0, 7], [0, 9]]) add(s, { typeId: 'e', side: 'enemy', x, y });
+  // the map edge closes a side like impassable ground (David, 2026-12-23)
+  const q = add(s, { typeId: 'p', side: 'player', owner: 'p1', x: 0, y: 8, morale: 100 });
+  const es = [[1, 8], [0, 7], [0, 9]].map(([x, y]) => add(s, { typeId: 'e', side: 'enemy', x, y }));
   R.settle(s);
-  assert.ok(!R.unitById(s, q).surrounded, 'the map edge is not impassable ground');
+  const Q = R.unitById(s, q);
+  assert.ok(Q.surrounded, 'pinned against the edge by three enemy units');
+  R._surroundAfterTurn(s, R.unitById(s, es[0]));
+  assert.strictEqual(Q.morale, 70, '40 - 1 x 10 for the edge side');
 });
 
 test('Cavalry Charge: only cavalry charges in the area gain Attack +4', () => {
