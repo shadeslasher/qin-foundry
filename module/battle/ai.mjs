@@ -765,7 +765,7 @@ function closedSides(s, e, al) {
   const cols = s.map?.cols, rows = s.map?.rows;
   for (const [dx, dy] of ORTHO4) {
     const x = e.x + dx, y = e.y + dy;
-    if (cols && rows && (x < 0 || y < 0 || x >= cols || y >= rows)) { n++; continue; }
+    if (cols && rows && (x < 0 || y < 0 || x >= cols || y >= rows)) return 0; // the map edge never closes a ring (engine surroundInfo; fixed 2026-12-23: it counted as closed)
     const r = E.tileRules(s, x, y); if (r && r.pass === 'none' && !r.wall) { n++; continue; }
     const o = E.unitAt(s, x, y); if (o && o.status === 'active' && E.alliance(o.side) === al) n++;
   }

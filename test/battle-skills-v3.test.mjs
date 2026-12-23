@@ -139,3 +139,13 @@ test('v3.1: a later pick depends on the earlier one; two units swap; enemy effec
   assert.deepStrictEqual([u(1).x, u(2).x], [4, 3]);
   assert.ok(!SK.status(s, u(1), 'cantMove'), 'cleansed');
 });
+
+test('Disciplined gained from a skill raises resting morale and morale with it (David, 2026-12-23)', () => {
+  const o = off('a', { active: { do: [{ stepTrait: 'Disciplined', who: { side: 'allies', range: 2, self: true }, for: 'battle' }] } });
+  const { s, u, ids } = setup([{ side: 'player', x: 1, y: 1, officerId: 'a' }, { side: 'player', x: 2, y: 1, morale: 50 }, { side: 'enemy', x: 9, y: 9 }], [o]);
+  const m0 = u(0).morale; act(s, ids[0]);
+  must(R.act(s, HOST, { type: 'useSkill', unitId: ids[0] }));
+  assert.strictEqual(R.unitTrait(u(1), 'disciplined'), 1);
+  assert.strictEqual(u(1).morale, 55);
+  assert.strictEqual(u(0).morale, Math.min(100, m0 - 10 + 5)); // the skill's own morale cost, then +5
+});

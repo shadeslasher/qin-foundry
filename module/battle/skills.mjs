@@ -975,6 +975,7 @@ function step(s, st, ctx, rest) {
   }
   if (st.grantTrait || st.removeTrait || st.stealTrait || st.stepTrait) {
     for (const u of units(st.who)) {
+      const disc0 = E.unitTrait(u, 'disciplined');
       if (st.grantTrait) addBuff(s, u, src, ctx.name || 'skill', { traits: { [st.grantTrait.toLowerCase()]: st.tier || 1 } }, st.for || 'battle', ctx);
       if (st.stepTrait) { const n = st.stepTrait.toLowerCase(); addBuff(s, u, src, ctx.name || 'skill', { traits: { [n]: Math.min(4, E.unitTrait(u, n) + 1) } }, st.for || 'battle', ctx); }
       if (st.removeTrait) addBuff(s, u, src, ctx.name || 'skill', { removeTraits: [st.removeTrait.toLowerCase()] }, st.for || 'battle', ctx);
@@ -986,6 +987,10 @@ function step(s, st, ctx, rest) {
         addBuff(s, src, src, ctx.name || 'skill', { traits: { [got[0]]: got[1] } }, st.for || 'battle', ctx);
         say(s, label + ': ' + nm(src) + ' takes ' + got[0] + ' from ' + nm(u) + '.', { type: 'skill', unit: u.id });
       }
+      // Disciplined gained in battle (David, 2026-12-23: it must do something): the unit's resting morale rises with it, and so
+      // does its morale, by the same 5 a step (on a sheet the GM sets the higher resting morale before the battle instead)
+      const disc1 = E.unitTrait(u, 'disciplined');
+      if (disc1 > disc0 && E.alive(u)) { const up = restingOf(u) - (50 + ([0, 5, 10, 15, 20][disc0] || 0)); if (up > 0) u.morale = Math.min(100, Number(u.morale ?? 50) + up); }
     }
     if (!st.stealTrait) say(s, label + ': ' + units(st.who).map(nm).join(', ') + ' — ' + (st.grantTrait ? 'gains ' + st.grantTrait : st.stepTrait ? st.stepTrait + ' one step stronger' : 'loses ' + st.removeTrait) + ' (' + describeDur(st.for || 'battle') + ').', { type: 'skillBuff', unit: src.id });
     return;
