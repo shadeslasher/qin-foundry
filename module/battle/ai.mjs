@@ -674,6 +674,14 @@ function isGeneralUnit(s, u) {
   }
   return best === u || best?.id === u.id;
 }
+/** A general's unit that is strong right now: a buff from a battlefield skill on it, or officers' always-on bonuses of
+ *  Attack +3 or more, or toughness (defense, armor, casualties taken less) of 3 or more (David, 2026-12-20). */
+function generalStrong(s, u) {
+  if ((u.fx?.buffs ?? []).some(b => (b.mods ?? []).some(m => Number(m.value) > 0 && m.stat !== 'damageTaken') || (b.flags ?? []).length || (b.traits && Object.keys(b.traits).length))) return true;
+  const r = SK.alwaysOnRolls(s, u);
+  if ((r.attack || 0) >= 3) return true;
+  return (r.meleeDef || 0) + 1.5 * SK.stat(s, u, 'armor') - 1.5 * SK.stat(s, u, 'damageTaken') >= 3;
+}
 /** Is this unit led by its side's tactician? */
 function isTacticianUnit(s, u) {
   const tac = s.tactics?.sides?.[u.side], off = u.officerId ? E.officerOf(s, u) : null;
@@ -691,8 +699,24 @@ export function mind(s, u, S, P) {
   const st = stylesOf(off?.style);
   const M = { threat: ty.threat || 1, close: ty.close || 1, kill: (P.level >= 3 ? 0.4 : 0.2) * FAIR.kill * (ty.kill || 1), glory: 1, flank: 1, ground: 1,
     anchorish: ty.anchor || 1, shaken: false, recover: 0, ignoreJob: false, mistake: null, disobey: false, note: null, styles: st };
-  if (isTacticianUnit(s, u)) M.threat *= 1.5;
-  else if (isGeneralUnit(s, u)) M.threat *= 1.3; // the army's general minds his safety, Vanguards included (David, 2026-11-24)
+  // The army's general minds his safety, Vanguards included (David, 2026-11-24), but not at any price (David, 2026-12-20:
+  // "AI shouldn't try to keep the general completely safe, sometimes a general charging in to get kills can change the
+  // tide of battles"): a lighter caution (was ×1.5 for the tactician, ×1.3 for another general), and a general whose unit
+  // is strong right now — healthy, with a buff on it or officers' bonuses to its attack or toughness — goes in for kills.
+  // He turns careful again below 40% of his men or 25 morale (David, 2026-12-20), sooner or later by temperament and by
+  // what the battle asks: rash or glory-seeking hold on to 30% (19 morale), cautious turn back at 50% (31), steadfast ignore
+  // morale (this line only decides when a strong general stops going in; his temperament's own weights apply as ever); when
+  // the opponent's objective is to rout him he stays careful; when his side must attack (the clock, every enemy to rout)
+  // or has nothing left to lose he holds on longer.
+  const general = isTacticianUnit(s, u) || isGeneralUnit(s, u);
+  if (general) {
+    M.threat *= isTacticianUnit(s, u) ? 1.15 : 1.1;
+    let line = st.has('rash') || st.has('glory-seeking') ? 0.3 : st.has('cautious') ? 0.5 : 0.4; // share of his men (David, 2026-12-20: 40%, cautious 50%)
+    if (S && (S.lastStand || S.posture === 'aggressive')) line *= 0.7;
+    const hpOk = u.men >= line * mx(u), moOk = st.has('steadfast') || Number(u.morale ?? 50) >= line * 62.5; // morale 25 at the default 40% line (David, 2026-12-20)
+    const hunted = !!(S && S.protect && S.protect.has(u.id));
+    if (!hunted && hpOk && moOk && generalStrong(s, u)) { M.threat *= 0.75; M.close *= 1.2; M.kill *= 1.4; M.boldGeneral = true; }
+  }
   if (st.has('rash')) { M.threat *= 0.5; M.close *= 1.6; M.kill *= 1.3; }
   if (st.has('glory-seeking')) { M.glory = 1.3; M.kill *= 1.5; } // was 1.6 (fair play, 2026-11-24)
   // Duelists (David, 2026-12-02): a rash or glory-seeking fighter (Vanguard or Champion) goes looking for the enemy's officers
