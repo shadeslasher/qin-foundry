@@ -313,12 +313,16 @@ function threatOf(s, u, side, P, areas, S, M) {
       harm = sim.harm * (sim.harm > 0 ? scale : 1);
     } else if (P.level === 2) {
       harm = traitHit(s, e, u, dist, holding) / mx(u);
-      if (cav && (E.unitTrait(u, 'charge reflection') && E.unitTrait(u, 'anti-cavalry') || holding && E.unitTrait(u, 'brace'))) harm = -0.5 * harm * worth(s, e) / w; // Charge Reflection works without holding (2026-11-24)
+      if (cav && E.unitTrait(u, 'charge reflection') && E.unitTrait(u, 'anti-cavalry')) harm = -0.5 * harm * worth(s, e) / w; // Charge Reflection works without holding (2026-11-24)
+      // Brace is only melee defense while holding (traitHit counts it already); it doesn't make chargers pay (fixed 2026-12-23)
     } else {
       harm = naiveHit(s, e, u, dist) / mx(u);
       // what a skilled side knows: spears that hold make charging cavalry pay
-      if (!P.naive && cav && ((E.unitTrait(u, 'charge reflection') && E.unitTrait(u, 'anti-cavalry')) || (holding && E.unitTrait(u, 'brace')))) harm = -0.5 * harm * worth(s, e) / w;
-      else if (!P.naive && cav && E.unitTrait(u, 'anti-cavalry')) harm *= 0.6;
+      if (!P.naive && cav && E.unitTrait(u, 'charge reflection') && E.unitTrait(u, 'anti-cavalry')) harm = -0.5 * harm * worth(s, e) / w;
+      else {
+        if (!P.naive && cav && E.unitTrait(u, 'anti-cavalry')) harm *= 0.6;
+        if (!P.naive && holding && E.unitTrait(u, 'brace') && te.weapon !== 'ranged') harm *= 1 - 0.1 * Math.min(3, E.unitTrait(u, 'brace')); // Brace: melee defense while holding, no more (2026-12-23)
+      }
     }
     // a shooter that out-ranges us keeps shooting until we reach it: the more turns away it is, the more volleys we take first
     // (2026-11-26: slow units drifted near their own edge, the small gain for closing in lost to noise)
@@ -1048,7 +1052,7 @@ function traitPosition(s0, s1, u0, u1, P, S) {
   return lw * v;
 }
 
-const standOf = (t) => (t.round && t.round.holding) || E.unitTrait(t, 'brace') || E.unitTrait(t, 'anti-cavalry') || E.unitTrait(t, 'charge reflection');
+const standOf = (t) => (t.round && t.round.holding) || E.unitTrait(t, 'anti-cavalry') || E.unitTrait(t, 'charge reflection'); // Brace only counts while holding (2026-12-23)
 /** Suppressing Fire on a unit whose stand (Hold, Brace, Anti-Cavalry, Charge Reflection) is in the way of a charge; on any other
  *  unit, a little for each ally melee unit that can still reach it this round (Attack −1, defense −1, movement −1 since 2026-12-02; David, 2026-11-29). */
 function suppressValue(s, att, target) {
