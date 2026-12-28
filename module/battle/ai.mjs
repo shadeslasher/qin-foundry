@@ -210,7 +210,8 @@ function outcomeScore(a, b, side, S, M) {
     const dm = Math.max(-1, (u0.men - u1.men) / mx(u0));
     const dmo = Math.max(-20, Math.min(60, u0.morale - u1.morale)) / 100;
     // a unit put out of the fight stops hurting the side: finishing one counts extra (more for the bold and the glory-seeking)
-    const lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
+    let lost = u1.status !== 'active' ? A.routed + (mine ? 0 : (M ? M.kill : A.killBonus)) : 0;
+    if (!mine && lost && M && M.saveFor && M.saveFor.some(g => E.manhattan(g, u0) <= g.reach)) lost = -0.4; // his kill to take (2026-12-28)
     if (!mine && M && M.glory > 1 && (u0.officerId || (Number(E.typeOf(a, u0)?.tier) || 0) >= 3)) w *= M.glory; // famous foes
     if (!mine && u0.officerId && !(S && S.hunt.has(u0.id))) w *= (M && M.officerW && worthyFoe(a, u0, M.self && E.unitById(a, M.self))) ? M.officerW : FAIR.officer; // fair play: no singling out the officers (duelists seek worthy foes, David 2026-12-02)
     v += sign * w * (dm + A.morale * dmo + lost);
@@ -724,6 +725,10 @@ export function mind(s, u, S, P) {
   // kill seekers (David, 2026-12-25): an officer whose passive pays off on his own unit's kills (stacks that build on kills, another
   // turn on a kill) goes looking for easy kills himself: weakened enemies pull him harder and finishing one counts for more
   if (u.officerId && killPays(s, u)) { M.kill *= 1.6; M.killSeeker = true; }
+  // save the finishing blow (David, 2026-12-28): a unit next to a kill seeker who hasn't acted yet this round leaves enemies he
+  // can reach to him: softening one is fine, destroying it counts against the plan
+  M.saveFor = (s.units || []).filter(g => g.id !== u.id && g.side === u.side && g.officerId && g.status === 'active' && g.men > 0 && !(g.round && g.round.activated) && killPays(s, g))
+    .map(g => { const tg = E.typeOf(s, g) || {}; return { x: g.x, y: g.y, reach: E.movementOf(s, g) + (tg.weapon === 'ranged' ? tg.rangeMax || 1 : 1) }; });
   if (st.has('rash')) { M.threat *= 0.5; M.close *= 1.6; M.kill *= 1.3; }
   if (st.has('glory-seeking')) { M.glory = 1.3; M.kill *= 1.5; } // was 1.6 (fair play, 2026-11-24)
   // Duelists (David, 2026-12-02): a rash or glory-seeking fighter (Vanguard or Champion) goes looking for the enemy's officers
