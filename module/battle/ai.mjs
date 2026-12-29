@@ -721,9 +721,6 @@ export function mind(s, u, S, P) {
     const hunted = !!(S && S.protect && S.protect.has(u.id));
     if (!hunted && hpOk && moOk && generalStrong(s, u)) { M.threat *= 0.75; M.close *= 1.2; M.kill *= 1.4; M.boldGeneral = true; }
   }
-  // kill seekers (David, 2026-12-25): an officer whose passive pays off on his own unit's kills (stacks that build on kills, another
-  // turn on a kill) goes looking for easy kills himself: weakened enemies pull him harder and finishing one counts for more
-  if (u.officerId && killPays(s, u)) { M.kill *= 1.6; M.killSeeker = true; }
   if (st.has('rash')) { M.threat *= 0.5; M.close *= 1.6; M.kill *= 1.3; }
   if (st.has('glory-seeking')) { M.glory = 1.3; M.kill *= 1.5; } // was 1.6 (fair play, 2026-11-24)
   // Duelists (David, 2026-12-02): a rash or glory-seeking fighter (Vanguard or Champion) goes looking for the enemy's officers
@@ -980,13 +977,6 @@ function extraTurnGain(base, f, unitId, opts, P) {
 }
 /** How many turns of a new stack a side counts on by level (it keeps it for the rest of the battle). */
 const STACK_TURNS = [1, 1, 2, 4, 5, 6];
-/** His own unit's kills pay off: a stack that builds on kills (not yet at its max), or another turn on a kill (David, 2026-12-25). */
-function killPays(s, u) {
-  if (SK.counterStakes(s, u).some(cs => cs.kill > 0)) return true;
-  const sp = SK.specsOf ? SK.specsOf(s, u) : null, trig = (sp && sp.passive && sp.passive.triggers) || [];
-  const flat = (steps) => (steps || []).flatMap(st => [st, ...flat(st.then), ...flat(st.else)]);
-  return trig.some(tg => tg.on === 'kill' && flat(tg.do).some(x => x.extraTurn));
-}
 function traitPosition(s0, s1, u0, u1, P, S) {
   const lw = [0, 0, 0.6, 0.85, 1, 1.1][P.level]; if (!lw || !u1 || u1.status !== 'active') return 0;
   const w = worth(s0, u0), tr = (k) => E.unitTrait(u0, k);
@@ -1283,10 +1273,10 @@ function positionScore(s0, s1, u0, u1, side, P, S, M) {
     // duelists (rash or glory-seeking Vanguards and Champions) seek out the enemy's officers, at half the pull of a hunted unit (David, 2026-12-02)
     // only worthy foes (melee officers' units) he could meet this turn or next: no chasing archers behind a line
     if (M.duelist && !job) { const mv = E.movementOf(s0, u0); const offs = foes.filter(e => e.officerId && worthyFoe(s0, e, u0) && E.manhattan(e, u0) <= 2 * mv + 1); if (offs.length) v += 0.5 * A.huntClose * w * (nearest(u0, offs) - nearest(u1, offs)); }
-    if (P.lookahead || (M && M.killSeeker)) { // kill seekers look for easy kills at every level (2026-12-25)
+    if (P.lookahead) {
       const reach = E.movementOf(s1, u1) + (ranged ? t.rangeMax || 1 : 1);
       const weak = foes.filter(e => E.manhattan(e, u1) <= reach).map(e => worth(s1, e) * (1 - e.men / mx(e) + 0.2) * (S.hunt.has(e.id) ? 1.6 : e.officerId ? ((M && M.officerW && worthyFoe(s1, e, u1)) ? M.officerW : FAIR.officer) : 1));
-      if (weak.length) v += A.lookahead * (M && M.killSeeker ? 2 : 1) * FAIR.weak * w * Math.max(...weak); // kill seekers: twice the pull (2026-12-25)
+      if (weak.length) v += A.lookahead * FAIR.weak * w * Math.max(...weak);
     }
   }
   // fog: nobody in sight; close in on where enemies were last seen (or search what it can't see), as it would on them
