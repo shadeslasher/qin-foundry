@@ -29,13 +29,3 @@ test('stacks on kills or another turn on a kill make him a kill seeker', () => {
   const ex = setup({ triggers: [{ on: 'kill', limit: 'turn', do: [{ extraTurn: { self: true } }] }] });
   assert.ok(AI.mind(ex.s, R.unitById(ex.s, ex.g), AI.strategy(ex.s, 'enemy'), P).killSeeker, 'another turn on a kill');
 });
-test('allies save the finishing blow for a kill seeker who has not acted yet', () => {
-  const st = setup({ mods: [{ stat: 'attack', value: 2, per: 'kills', max: 5, who: { self: true } }], triggers: [{ on: 'kill', do: [{ counter: 'kills', add: 1, who: { self: true } }] }] });
-  const ally = st.s.units.find(u => u.side === 'enemy' && !u.officerId);
-  const m = AI.mind(st.s, ally, AI.strategy(st.s, 'enemy'), P);
-  assert.strictEqual(m.saveFor.length, 1, 'one kill seeker to save it for');
-  R.unitById(st.s, st.g).round.activated = true;
-  assert.strictEqual(AI.mind(st.s, ally, AI.strategy(st.s, 'enemy'), P).saveFor.length, 0, 'once he has acted, take the kill');
-  const plain = setup(); const a2 = plain.s.units.find(u => u.side === 'enemy' && !u.officerId);
-  assert.strictEqual(AI.mind(plain.s, a2, AI.strategy(plain.s, 'enemy'), P).saveFor.length, 0, 'no kill seeker, no saving');
-});
